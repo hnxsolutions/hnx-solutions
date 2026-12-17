@@ -564,7 +564,7 @@ export default function WorkflowLabPreview() {
   const [openFaq, setOpenFaq] = useState(0);
   const [openPanel, setOpenPanel] = useState<ExpandablePanel>(null);
 
-  const togglePanel = (panel: ExpanablePanel) => {
+  const togglePanel = (panel: ExpandablePanel) => {
     setOpenPanel((current) => (current === panel ? null : panel));
   };
 
