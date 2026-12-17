@@ -5,6 +5,21 @@ export const SITE_URL =
 
 export const SITE_NAME = "HNX Solutions";
 
+/**
+ * The short brand, as people actually type it.
+ *
+ * Search Console shows "hnx" as by far the biggest branded query, so it is
+ * stated rather than left to be inferred. It goes in `alternateName` on every
+ * entity that carries one: that is the field Google reads both for the site
+ * name shown above a result and for matching a bare brand query to this site.
+ *
+ * It replaces "HNX Technologies" in those slots deliberately. Two different
+ * alternate names across the homepage's entities give Google two candidate
+ * brands, and it then falls back to showing the bare domain — which is exactly
+ * what it had been doing.
+ */
+export const SITE_SHORT_NAME = "HNX";
+
 export const DEFAULT_TITLE =
   "HNX Solutions | Custom CRM, AI Automation & Digital Solutions";
 
@@ -123,7 +138,7 @@ export const organizationJsonLd = {
   "@context": "https://schema.org",
   "@type": "Organization",
   name: SITE_NAME,
-  alternateName: "HNX Technologies",
+  alternateName: SITE_SHORT_NAME,
   url: SITE_URL,
   logo: absoluteUrl("/HNXlogo.png"),
   description: "IT Services & Digital Solutions company",
@@ -145,6 +160,7 @@ export const websiteJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: SITE_NAME,
+  alternateName: SITE_SHORT_NAME,
   url: SITE_URL,
   description: DEFAULT_DESCRIPTION,
   publisher: {
@@ -159,7 +175,7 @@ export const professionalServiceJsonLd = {
   "@context": "https://schema.org",
   "@type": "ProfessionalService",
   name: SITE_NAME,
-  alternateName: "HNX Technologies",
+  alternateName: SITE_SHORT_NAME,
   url: SITE_URL,
   logo: absoluteUrl("/HNXlogo.png"),
   image: absoluteUrl(DEFAULT_OG_IMAGE),
