@@ -2,7 +2,13 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 
 import { getAllBlogs, getBlogBySlug } from "@/data/blogContent";
-import { SITE_NAME, createMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
+import {
+  SITE_NAME,
+  createArticleJsonLd,
+  createBreadcrumbJsonLd,
+  createMetadata,
+} from "@/lib/seo";
 
 import BlogPostClient from "./BlogPostClient";
 
@@ -12,7 +18,7 @@ import BlogPostClient from "./BlogPostClient";
  * The page itself is a client component — it tracks scroll, reads search
  * params and restores list state — and Next.js cannot export `metadata` from
  * one. Every post therefore fell back to the site-wide title and had no
- * canonical of its own: Search Console showed fifty posts sharing
+ * canonical of its own: all of them shared
  * "HNX Solutions | Custom CRM, AI Automation & Digital Solutions", and the
  * blog index links to each post as `?back=%2Fblog`, so each was reachable at
  * two URLs with nothing saying which one counted.
@@ -57,7 +63,9 @@ export function generateStaticParams() {
   return getAllBlogs().map((blog) => ({ slug: blog.slug }));
 }
 
-export default function BlogPostPage({ params }: PageProps) {
+export default async function BlogPostPage({ params }: PageProps) {
+  const { slug } = await params;
+  const blog = getBlogBySlug(slug);
   /**
    * The Suspense boundary is required, not decorative. BlogPostClient reads
    * `useSearchParams()` to restore the reader's place in the list, and now that
@@ -66,8 +74,29 @@ export default function BlogPostPage({ params }: PageProps) {
    * Without this the build fails outright on the first post.
    */
   return (
-    <Suspense fallback={null}>
-      <BlogPostClient params={params} />
-    </Suspense>
+    <>
+      {blog ? (
+        <JsonLd
+          data={[
+            createArticleJsonLd({
+              title: blog.seoTitle ?? blog.title,
+              description: blog.seoDescription ?? blog.description,
+              path: `/blog/${blog.slug}`,
+              author: blog.author,
+              datePublished: blog.createdAt,
+              image: blog.image,
+            }),
+            createBreadcrumbJsonLd([
+              { name: "Home", path: "/" },
+              { name: "Blog", path: "/blog" },
+              { name: blog.title, path: `/blog/${blog.slug}` },
+            ]),
+          ]}
+        />
+      ) : null}
+      <Suspense fallback={null}>
+        <BlogPostClient params={params} />
+      </Suspense>
+    </>
   );
 }

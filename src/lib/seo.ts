@@ -207,6 +207,60 @@ export function createBreadcrumbJsonLd(
   };
 }
 
+/**
+ * A blog post as schema.org/BlogPosting.
+ *
+ * The posts had no structured data at all, so a search result showed only the
+ * title and snippet — no author, no date, and no image picked out of the page.
+ * `headline`, `datePublished` and `author` are what Google reads for an
+ * article; `mainEntityOfPage` ties the markup to the canonical URL so it is
+ * not read as describing some other copy of the post.
+ */
+export function createArticleJsonLd({
+  title,
+  description,
+  path,
+  author,
+  datePublished,
+  image,
+}: {
+  title: string;
+  description: string;
+  path: string;
+  author: string;
+  datePublished: string;
+  image?: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: title,
+    description,
+    url: absoluteUrl(path),
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": absoluteUrl(path),
+    },
+    datePublished,
+    dateModified: datePublished,
+    image: absoluteUrl(image ?? DEFAULT_OG_IMAGE),
+    author: {
+      "@type": "Person",
+      name: author,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: SITE_NAME,
+      alternateName: SITE_SHORT_NAME,
+      url: SITE_URL,
+      logo: {
+        "@type": "ImageObject",
+        url: absoluteUrl("/HNXlogo.png"),
+      },
+    },
+  };
+}
+
 export function createServiceJsonLd({
   name,
   description,

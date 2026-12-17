@@ -12,6 +12,7 @@ import { industryPortalPages } from "@/components/industries/shared/portal-share
 import { industryMobileAppPages } from "@/components/industries/shared/mobile-app-shared/industryMobileAppData";
 import { healthcareSolutionSlugs } from "@/components/industries/healthcare/healthcareData";
 import { solutionSeoEntries } from "@/data/solutions/solutionSeo";
+import { getAllBlogs } from "@/data/blogContent";
 
 type ChangeFrequency = NonNullable<MetadataRoute.Sitemap[number]["changeFrequency"]>;
 
@@ -57,6 +58,25 @@ function entry(
     lastModified: now,
     changeFrequency,
     priority,
+  };
+}
+
+/**
+ * A blog post, dated from the post itself.
+ *
+ * `entry` stamps every URL with the build time, which is honest for pages that
+ * change whenever the site is rebuilt but wrong for an article written months
+ * ago: it tells Google every post changed today, on every deploy. `createdAt`
+ * is the date the post carries, so that is what goes out.
+ */
+function blogEntry(slug: string, createdAt: string): MetadataRoute.Sitemap[number] {
+  const published = new Date(createdAt);
+
+  return {
+    url: `${SITE_URL}/blog/${slug}`,
+    lastModified: Number.isNaN(published.getTime()) ? now : published,
+    changeFrequency: "monthly",
+    priority: 0.7,
   };
 }
 
@@ -145,6 +165,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
   //
   // First occurrence wins so the earlier list's priority is the one kept, which
   // preserves the values already published.
+  // The posts themselves. Until now the sitemap named only "/blog", so every
+  // article behind it was left to be discovered through that one page. They are
+  // listed now that each carries its own title, description and canonical -
+  // before that, listing them would only have handed Google a set of URLs
+  // sharing one title.
+  const blogEntries = getAllBlogs().map((post) => blogEntry(post.slug, post.createdAt));
+
   const all = [
     ...staticEntries,
     ...serviceEntries,
@@ -156,6 +183,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...industryMobileAppEntries,
     ...healthcareEntries,
     ...handBuiltSolutionEntries,
+    ...blogEntries,
   ];
 
   const seen = new Set<string>();
