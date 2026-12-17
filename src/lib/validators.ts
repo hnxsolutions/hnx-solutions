@@ -18,11 +18,11 @@ export const contactSchema = z.object({
   ]),
   budget: z
     .enum([
-      "Under $1,000",
-      "$1,000 - $3,000",
-      "$3,000 - $8,000",
-      "$8,000 - $15,000",
-      "$15,000+",
+      "Under ₹1,000",
+      "₹1,000 - ₹3,000",
+      "₹3,000 - ₹8,000",
+      "₹8,000 - ₹15,000",
+      "₹15,000+",
     ])
     .optional(),
   message: z.string().min(10, "Message must be at least 10 characters").max(2000),

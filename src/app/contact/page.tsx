@@ -731,11 +731,11 @@ export default function ContactPage() {
                         <option value="" disabled>
                           Select budget range
                         </option>
-                        <option value="Under $1,000">Under $1,000</option>
-                        <option value="$1,000 - $3,000">$1,000 - $3,000</option>
-                        <option value="$3,000 - $8,000">$3,000 - $8,000</option>
-                        <option value="$8,000 - $15,000">$8,000 - $15,000</option>
-                        <option value="$15,000+">$15,000+</option>
+                        <option value="Under ₹1,000">Under ₹1,000</option>
+                        <option value="₹1,000 - ₹3,000">₹1,000 - ₹3,000</option>
+                        <option value="₹3,000 - ₹8,000">₹3,000 - ₹8,000</option>
+                        <option value="₹8,000 - ₹15,000">₹8,000 - ₹15,000</option>
+                        <option value="₹15,000+">₹15,000+</option>
                       </select>
                     </div>
 

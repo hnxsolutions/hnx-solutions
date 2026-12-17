@@ -6,7 +6,7 @@ import { HiCheck, HiArrowRight } from "react-icons/hi";
 const plans = [
   {
     name: "Starter",
-    price: "$999",
+    price: "₹999",
     period: "per project",
     description: "For startups and small businesses needing a strong web presence.",
     features: [
@@ -25,7 +25,7 @@ const plans = [
   },
   {
     name: "Professional",
-    price: "$3,499",
+    price: "₹3,499",
     period: "per project",
     description: "Full-featured web or mobile app with custom functionality.",
     features: [
@@ -44,7 +44,7 @@ const plans = [
   },
   {
     name: "Enterprise",
-    price: "$7,999",
+    price: "₹7,999",
     period: "per project",
     description: "AI-powered solutions with complex automation and scale.",
     features: [
