@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import { ContactSubmission } from "@/models/ContactSubmission";
+import { sendLeadNotification } from "@/lib/email/send";
 
 export async function POST(req: NextRequest) {
   try {
@@ -86,6 +87,28 @@ export async function POST(req: NextRequest) {
       userAgent,
       chatTranscript: Array.isArray(chatTranscript) ? chatTranscript : [],
     });
+
+    // Notification only — the lead is already stored, so a mail failure is
+    // logged and never fails the request.
+    const emailResult = await sendLeadNotification({
+      name,
+      email,
+      message,
+      phone: phone || undefined,
+      projectType,
+      budget: budget || undefined,
+      source: "AI chat assistant",
+      reference: submission._id.toString(),
+      submittedAt: submission.createdAt ?? new Date(),
+    });
+
+    if (!emailResult.ok) {
+      console.warn("AI chat lead email notification not sent", {
+        submissionId: submission._id.toString(),
+        skipped: emailResult.skipped ?? false,
+        reason: "reason" in emailResult ? emailResult.reason : emailResult.error,
+      });
+    }
 
     return NextResponse.json(
       {
