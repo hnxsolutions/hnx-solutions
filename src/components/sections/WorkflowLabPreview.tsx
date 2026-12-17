@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
 import {
   FaBell,
   FaBirthdayCake,
@@ -42,7 +42,7 @@ import {
 
 type ExpandablePanel = "integrations" | "templates" | "workflows" | null;
 
-const sectionFade = {
+const sectionFade: Variants = {
   hidden: { opacity: 0, y: 26 },
   show: {
     opacity: 1,
@@ -51,7 +51,7 @@ const sectionFade = {
   },
 };
 
-const cardFade = {
+const cardFade: Variants = {
   hidden: { opacity: 0, y: 22, scale: 0.98 },
   show: {
     opacity: 1,
