@@ -726,7 +726,7 @@ export const healthcareSolutions: Record<
       {
         label: "Monthly Revenue",
         title: "Monthly Revenue",
-        value: "$245,650",
+        value: "₹245,650",
         change: "+28.3%",
         description: "Tracked revenue tied to appointments and billing.",
         icon: Wallet,
@@ -1099,7 +1099,7 @@ export const healthcareSolutions: Record<
       {
         label: "Monthly Revenue",
         title: "Monthly Revenue",
-        value: "$128,450",
+        value: "₹128,450",
         change: "+28.6%",
         description: "Revenue visibility across services and appointments.",
         icon: Wallet,

@@ -409,7 +409,7 @@ function MiniAdmissionCard() {
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[7px] font-bold text-slate-400">Fee Payment</p>
-            <p className="text-[9px] font-black text-slate-900 dark:text-white">$ 75,000 / $ 75,000</p>
+            <p className="text-[9px] font-black text-slate-900 dark:text-white">₹ 75,000 / ₹ 75,000</p>
           </div>
           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[7px] font-black text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-200">
             Paid

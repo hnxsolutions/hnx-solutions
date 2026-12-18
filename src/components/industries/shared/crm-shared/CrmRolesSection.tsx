@@ -68,7 +68,7 @@ const rolePresets = [
     permissions: ["Business overview", "Revenue dashboard", "Team performance", "Reports"],
     restricted: [],
     metrics: [
-      { label: "Revenue", value: "$52.3L", trend: "↑ 18.6%", icon: IndianRupee },
+      { label: "Revenue", value: "₹52.3L", trend: "↑ 18.6%", icon: IndianRupee },
       { label: "Active Leads", value: "1,248", trend: "↑ 12.4%", icon: Users },
       { label: "Conversions", value: "320", trend: "↑ 15.3%", icon: Target },
       { label: "Team Score", value: "86%", trend: "↑ 9.2%", icon: TrendingUp },
@@ -86,7 +86,7 @@ const rolePresets = [
       { label: "Team Leads", value: "486", trend: "↑ 14.2%", icon: Users },
       { label: "Follow-ups", value: "128", trend: "↓ 8.4%", icon: CalendarCheck },
       { label: "Won Deals", value: "74", trend: "↑ 11.8%", icon: Target },
-      { label: "Pipeline", value: "$31.4L", trend: "↑ 16.2%", icon: IndianRupee },
+      { label: "Pipeline", value: "₹31.4L", trend: "↑ 16.2%", icon: IndianRupee },
     ],
     chartTitle: "Sales Pipeline Trend",
     journey: ["Assign", "Monitor", "Review", "Close"],
@@ -128,8 +128,8 @@ const rolePresets = [
     permissions: ["Invoices", "Collections", "Payment notes", "Receipts"],
     restricted: ["Lead assignment"],
     metrics: [
-      { label: "Collections", value: "$48.6L", trend: "↑ 14.6%", icon: IndianRupee },
-      { label: "Due Amount", value: "$12.7L", trend: "↑ 8.2%", icon: CreditCard },
+      { label: "Collections", value: "₹48.6L", trend: "↑ 14.6%", icon: IndianRupee },
+      { label: "Due Amount", value: "₹12.7L", trend: "↑ 8.2%", icon: CreditCard },
       { label: "Invoices", value: "248", trend: "↑ 5.3%", icon: FileText },
       { label: "Success", value: "96.4%", trend: "↑ 2.8%", icon: CheckCircle2 },
     ],
