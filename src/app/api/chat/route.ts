@@ -489,6 +489,48 @@ function getQuestionForField(field: string, lead: LeadData) {
 }
 
 /**
+ * Words that turn a service someone merely mentioned into one they say they
+ * want. "CRM chahiye" and "we need a mobile app" are briefs; "how does your
+ * CRM compare" is not, and should still be answered rather than met with the
+ * use-case question.
+ */
+const BUILD_INTENT_PHRASES = [
+  "i need", "we need", "i want", "we want", "looking for", "look for",
+  "build", "develop", "make me", "create", "get a", "set up", "setup",
+  "interested in", "planning", "plan to", "require", "help me with",
+  "chahiye", "chahiye tha", "banwana", "banwani", "banana hai", "bana do",
+  "karwana", "karwani", "lena hai", "shuru karna", "start karna",
+];
+
+/** A tap on one of the service chips the assistant offers. */
+function isServiceQuickReply(lastUserMessage: string) {
+  const normalized = normalizeText(lastUserMessage);
+
+  return getServiceQuickReplies().some(
+    (reply) => normalizeText(reply) === normalized
+  );
+}
+
+/**
+ * Does the visitor say they want something built?
+ *
+ * Such a message goes to the guided flow rather than to the hosted bot: the
+ * bot answers it with a summary of what HNX offers, which reads fine and
+ * collects nothing, so a visitor who arrived ready to buy leaves without the
+ * team ever hearing about it.
+ */
+function hasBuildIntent(lastUserMessage: string) {
+  if (isExplainerIntent(lastUserMessage)) return false;
+
+  const detection = detectServiceFromKnowledge(lastUserMessage);
+  if (!detection.service || detection.confidence === "low") return false;
+
+  const normalized = normalizeText(lastUserMessage);
+
+  return BUILD_INTENT_PHRASES.some((phrase) => normalized.includes(phrase));
+}
+
+/**
  * Is this message the answer to the question the assistant just asked, rather
  * than something new?
  *
@@ -605,6 +647,10 @@ function answerFromSiteKnowledge(
     }
   }
 
+  if (isServiceQuickReply(lastUserMessage)) {
+    return null;
+  }
+
   if (isListingIntent(lastUserMessage)) {
     return NextResponse.json({
       mode: "text",
@@ -648,6 +694,11 @@ function answerFromSiteKnowledge(
     }
   }
 
+  // Anything else — including a brief like "CRM chahiye" — falls through to
+  // the guided flow, which asks for the use case, the budget and a way to
+  // reach them. The business-problem match above runs first on purpose, so
+  // "we need to stop losing leads" is still answered as the problem it
+  // describes rather than turned straight into a questionnaire.
   return null;
 }
 
@@ -697,7 +748,12 @@ export async function POST(req: NextRequest) {
     // The hosted bot is skipped for a staged reply for the same reason the
     // knowledge layer is: it would answer "Lead management" with an essay on
     // lead management, and the lead would never reach the next question.
-    if (!isReplyToStagedQuestion(lastUserMessage, lowerAssistantMessage, lead)) {
+    const goesToGuidedFlow =
+      isReplyToStagedQuestion(lastUserMessage, lowerAssistantMessage, lead) ||
+      isServiceQuickReply(lastUserMessage) ||
+      hasBuildIntent(lastUserMessage);
+
+    if (!goesToGuidedFlow) {
       const azureResponse = await proxyChatToAzure(body);
 
       if (azureResponse) {

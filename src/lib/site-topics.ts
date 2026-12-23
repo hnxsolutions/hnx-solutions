@@ -117,7 +117,8 @@ const LISTING_PHRASES = [
   "what do you offer", "what do you do", "what services", "services do you",
   "what can you", "list of services", "all services", "your services",
   "what solutions", "solutions do you", "which industries", "industries do you",
-  "kya kya", "kaun kaun", "sab kuch", "services kya",
+  "kya kya karte", "kya kya banate", "kya kya services", "kaun kaun si service",
+  "services kya kya", "services kya hai", "kya kya hai aapke paas",
 ];
 
 export function isListingIntent(text: string) {
@@ -186,9 +187,9 @@ export const BUSINESS_PROBLEMS: BusinessProblem[] = [
   {
     id: "weak-website",
     signals: [
-      "no website", "old website", "outdated website", "website is bad", "need a website",
-      "website redesign", "purani website", "website nahi hai", "website banwani",
-      "website looks", "website slow",
+      "old website", "outdated website", "website is bad", "website redesign",
+      "purani website", "website looks bad", "website looks old", "website slow",
+      "website not working", "website se kuch nahi",
     ],
     diagnosis:
       "The website is not doing its job as a business system — it does not explain the offer, build trust, or capture enquiries.",
@@ -233,16 +234,6 @@ export const BUSINESS_PROBLEMS: BusinessProblem[] = [
     diagnosis:
       "The support team keeps answering the same questions by hand instead of handling the ones that actually need a person.",
     topicIds: ["ai-support-agent", "ai-agents", "ai-automation"],
-  },
-  {
-    id: "need-app",
-    signals: [
-      "need an app", "mobile app", "android app", "ios app", "app for customers", "app banwana",
-      "app chahiye", "play store",
-    ],
-    diagnosis:
-      "You need the business in your customers' pocket — bookings, orders, updates and notifications on a phone.",
-    topicIds: ["mobile-app-development", "customer-mobile-app", "app-strategy"],
   },
   {
     id: "bookings-manual",
@@ -297,8 +288,8 @@ export const BUSINESS_PROBLEMS: BusinessProblem[] = [
   {
     id: "sell-software",
     signals: [
-      "saas", "sell software", "subscription product", "software product", "my own product",
-      "multi tenant", "product banana",
+      "sell software", "subscription product", "recurring revenue", "charge monthly",
+      "my own product", "multi tenant", "licence it", "license it",
     ],
     diagnosis:
       "You want a product with subscriptions, tenants, billing and an admin layer — not a one-off build.",

@@ -59,9 +59,9 @@ function fromSolution(group: string, solution: SolutionPageData): SiteTopic {
  * matching on them sends anyone who types "fast" to web development.
  */
 const SERVICE_ALIASES: Record<string, string[]> = {
-  "web-development": ["website", "web site", "websites", "web app", "web application", "website banwani hai", "site banani hai"],
+  "web-development": ["website", "web site", "websites", "web app", "web application"],
   "saas-development": ["saas", "saas product", "subscription software", "software product", "multi tenant"],
-  "mobile-app-development": ["mobile app", "android app", "ios app", "flutter", "app banwana hai", "phone app"],
+  "mobile-app-development": ["mobile app", "android app", "ios app", "flutter", "phone app"],
   "custom-crm-systems": ["crm", "custom crm", "sales crm", "lead management system", "customer management"],
   "ai-automation": ["ai", "artificial intelligence", "chatbot", "ai agent", "gpt", "ai bot"],
   "workflow-automation": ["workflow", "process automation", "manual work", "repetitive work", "automate"],
