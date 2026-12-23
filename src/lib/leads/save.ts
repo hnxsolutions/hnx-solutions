@@ -125,6 +125,9 @@ export async function saveLead(input: SaveLeadInput): Promise<SaveLeadResult> {
         projectType: input.projectType,
         budget: input.budget || undefined,
         source: input.source === "ai_chat" ? "AI chat assistant" : "Contact form",
+        // So the notification shows what the visitor actually asked, not just
+        // the fields the flow collected.
+        conversation: input.chatTranscript,
         reference,
         submittedAt: submission.createdAt ?? new Date(),
       }),

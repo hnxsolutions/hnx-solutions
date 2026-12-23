@@ -34,6 +34,14 @@ export interface LeadFields {
 export interface LeadEmailInput extends LeadFields {
   /** Which form it came from, e.g. "Contact page" — shown in the subject. */
   source: string;
+  /**
+   * The chat, when the lead came from the assistant.
+   *
+   * The form fields say who enquired; this says what they actually asked,
+   * which is what tells you whether the lead is worth chasing and what to
+   * open the reply with.
+   */
+  conversation?: { role: string; content: string }[];
   /** Mongo id or similar, so an email can be traced back to a record. */
   reference?: string;
   submittedAt?: Date;
@@ -77,6 +85,82 @@ function row(label: string, value: string, isLink?: "email" | "tel"): string {
     </tr>`;
 }
 
+/** How much of a chat to put in an email: enough to judge the lead, not the lot. */
+const CONVERSATION_TURNS = 20;
+const CONVERSATION_CHARS = 500;
+
+type Turn = { who: "them" | "assistant"; text: string };
+
+function readableTurns(conversation: LeadEmailInput["conversation"]): Turn[] {
+  if (!Array.isArray(conversation)) return [];
+
+  return conversation
+    .filter((turn) => typeof turn?.content === "string" && turn.content.trim())
+    .slice(-CONVERSATION_TURNS)
+    .map((turn) => ({
+      who: turn.role === "user" ? ("them" as const) : ("assistant" as const),
+      text:
+        turn.content.trim().length > CONVERSATION_CHARS
+          ? `${turn.content.trim().slice(0, CONVERSATION_CHARS)}…`
+          : turn.content.trim(),
+    }));
+}
+
+/** The visitor's own words, for the preheader and the summary line. */
+function firstQuestion(conversation: LeadEmailInput["conversation"]): string {
+  return readableTurns(conversation).find((turn) => turn.who === "them")?.text ?? "";
+}
+
+function conversationHtml(conversation: LeadEmailInput["conversation"]): string {
+  const turns = readableTurns(conversation);
+  if (turns.length === 0) return "";
+
+  const bubbles = turns
+    .map((turn) => {
+      const them = turn.who === "them";
+      return `<tr><td style="padding:0 0 10px;">
+            <div style="font:700 11px/1.4 -apple-system,Segoe UI,Roboto,Arial,sans-serif;
+                        letter-spacing:.04em;text-transform:uppercase;
+                        color:${them ? BRAND.accent : BRAND.muted};margin-bottom:3px;">
+              ${them ? "They asked" : "Assistant"}
+            </div>
+            <div style="font:${them ? "600" : "400"} 14px/1.65 -apple-system,Segoe UI,Roboto,Arial,sans-serif;
+                        color:${them ? BRAND.ink : BRAND.muted};white-space:pre-wrap;word-break:break-word;">
+${esc(turn.text)}
+            </div>
+          </td></tr>`;
+    })
+    .join("");
+
+  return `<tr><td style="padding:22px 28px 0;">
+          <div style="font:600 13px/1.5 -apple-system,Segoe UI,Roboto,Arial,sans-serif;color:${BRAND.muted};margin-bottom:10px;">
+            The conversation
+          </div>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                 style="border:1px solid ${BRAND.line};border-radius:10px;padding:14px 16px 4px;">
+            ${bubbles}
+          </table>
+        </td></tr>`;
+}
+
+function conversationText(conversation: LeadEmailInput["conversation"]): string[] {
+  const turns = readableTurns(conversation);
+  if (turns.length === 0) return [];
+
+  return [
+    "",
+    "The conversation:",
+    "",
+    ...turns
+      .flatMap((turn) => [
+        `${turn.who === "them" ? "They asked" : "Assistant"}: ${turn.text}`,
+        "",
+      ])
+      // the caller adds its own blank line after this block
+      .slice(0, -1),
+  ];
+}
+
 export function leadSubject(input: LeadEmailInput): string {
   const who = input.name?.trim() || input.email;
   const what = input.projectType?.trim();
@@ -107,7 +191,7 @@ export function leadHtml(input: LeadEmailInput): string {
 <body style="margin:0;padding:0;background:${BRAND.bg};">
   <!-- preheader: the grey line inboxes show next to the subject -->
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">
-    ${esc(input.message.slice(0, 120))}
+    ${esc((firstQuestion(input.conversation) || input.message).slice(0, 120))}
   </div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
          style="background:${BRAND.bg};padding:24px 12px;">
@@ -149,6 +233,8 @@ ${esc(input.message)}
           </div>
         </td></tr>
 
+        ${conversationHtml(input.conversation)}
+
         <tr><td style="padding:24px 28px 28px;">
           <a href="mailto:${esc(input.email)}?subject=${encodeURIComponent("Re: your enquiry to " + SITE_NAME)}"
              style="display:inline-block;background:${BRAND.accent};color:#ffffff;text-decoration:none;
@@ -174,23 +260,26 @@ ${esc(input.message)}
 
 export function leadText(input: LeadEmailInput): string {
   const when = formatWhen(input.submittedAt ?? new Date());
-  const lines = [
+  // null drops a field that is not set; "" is a blank line that stays, so the
+  // parts of the message keep some air between them.
+  const lines: (string | null)[] = [
     `New enquiry — ${SITE_NAME}`,
     "",
-    `Name:    ${input.name}`,
-    `Email:   ${input.email}`,
-    input.phone ? `Phone:   ${input.phone}` : "",
-    input.company ? `Company: ${input.company}` : "",
-    input.projectType ? `Project: ${input.projectType}` : "",
-    input.budget ? `Budget:  ${input.budget}` : "",
-    `Source:  ${input.source}`,
-    `Received:${when}`,
+    `Name:     ${input.name}`,
+    `Email:    ${input.email}`,
+    input.phone ? `Phone:    ${input.phone}` : null,
+    input.company ? `Company:  ${input.company}` : null,
+    input.projectType ? `Project:  ${input.projectType}` : null,
+    input.budget ? `Budget:   ${input.budget}` : null,
+    `Source:   ${input.source}`,
+    `Received: ${when}`,
     "",
     "Message:",
     input.message,
+    ...conversationText(input.conversation),
     "",
-    input.reference ? `Reference: ${input.reference}` : "",
+    input.reference ? `Reference: ${input.reference}` : null,
     `Reply to this email to answer ${input.name || "them"} directly.`,
   ];
-  return lines.filter((line) => line !== "").join("\n");
+  return lines.filter((line) => line !== null).join("\n");
 }
