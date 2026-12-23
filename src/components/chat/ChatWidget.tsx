@@ -18,6 +18,23 @@ type ChatbotReply = {
 };
 
 const SESSION_STORAGE_KEY = "hnx_chat_session_id";
+const CONVERSATION_STORAGE_KEY = "hnx_chat_conversation";
+/**
+ * Keep the conversation across a page load.
+ *
+ * The widget lives in the root layout, so clicking a link inside an answer
+ * keeps the chat exactly as it was — React never unmounts. A reload is the
+ * case that hurt: the route rebuilds the lead from the transcript the client
+ * sends, so refreshing midway through giving a name and budget threw all of
+ * it away and started the visitor over.
+ *
+ * sessionStorage, not localStorage, because this is the right lifetime for a
+ * sales chat: it survives a reload in the same tab and goes when the tab
+ * does. A half-finished enquiry from last week reappearing would be strange.
+ * The age check covers a tab left open for days.
+ */
+const CONVERSATION_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const CONVERSATION_MAX_MESSAGES = 40;
 const MAX_MESSAGE_LENGTH = 1000;
 /**
  * The service runs on Azure App Service and sleeps when idle. A warm reply
@@ -77,6 +94,72 @@ function createSessionId() {
   }
 
   return `hnx-session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+type StoredConversation = {
+  savedAt: number;
+  messages: ChatMessage[];
+  quickReplies: string[];
+};
+
+function readStoredConversation(): StoredConversation | null {
+  if (typeof window === "undefined") return null;
+
+  try {
+    const raw = window.sessionStorage.getItem(CONVERSATION_STORAGE_KEY);
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as Partial<StoredConversation>;
+    const messages = parsed.messages;
+
+    if (!Array.isArray(messages) || messages.length === 0) return null;
+    if (typeof parsed.savedAt !== "number") return null;
+    if (Date.now() - parsed.savedAt > CONVERSATION_MAX_AGE_MS) return null;
+
+    // Anything in storage can be edited by hand, so take only what is the
+    // right shape rather than trusting it into React state.
+    const clean = messages.filter(
+      (message): message is ChatMessage =>
+        !!message &&
+        typeof message.id === "string" &&
+        typeof message.content === "string" &&
+        (message.role === "user" || message.role === "assistant"),
+    );
+
+    if (clean.length === 0) return null;
+
+    return {
+      savedAt: parsed.savedAt,
+      messages: clean,
+      quickReplies: Array.isArray(parsed.quickReplies)
+        ? parsed.quickReplies.filter((reply): reply is string => typeof reply === "string")
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredConversation(messages: ChatMessage[], quickReplies: string[]) {
+  if (typeof window === "undefined") return;
+
+  // Nothing said yet: leave storage alone so a fresh tab opens fresh.
+  const saidSomething = messages.some((message) => message.role === "user");
+  if (!saidSomething) return;
+
+  try {
+    window.sessionStorage.setItem(
+      CONVERSATION_STORAGE_KEY,
+      JSON.stringify({
+        savedAt: Date.now(),
+        messages: messages.slice(-CONVERSATION_MAX_MESSAGES),
+        quickReplies,
+      } satisfies StoredConversation),
+    );
+  } catch {
+    // Storage full or blocked — the chat still works, it just will not survive
+    // a reload. Not worth interrupting the visitor over.
+  }
 }
 
 function getOrCreateSessionId() {
@@ -257,7 +340,31 @@ export default function ChatWidget() {
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const requestInFlightRef = useRef(false);
+  const hydratedRef = useRef(false);
   const canSendMessage = input.trim().length > 0 && !loading;
+
+  // Pick the conversation back up after a reload. This runs on mount rather
+  // than in useState so the first render still matches what the server sent
+  // and hydration stays quiet. The panel is left closed on purpose: reopening
+  // it by itself would be startling, and the history is waiting when they do.
+  useEffect(() => {
+    const stored = readStoredConversation();
+    if (!stored) return;
+
+    setMessages(stored.messages);
+    setQuickReplies(stored.quickReplies);
+  }, []);
+
+  useEffect(() => {
+    // Skip the mount pass: at that point this still holds the welcome message
+    // and would write over whatever the effect above is about to restore.
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      return;
+    }
+
+    writeStoredConversation(messages, quickReplies);
+  }, [messages, quickReplies]);
 
   useEffect(() => {
     if (!isOpen) return;

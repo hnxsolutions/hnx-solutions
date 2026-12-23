@@ -801,8 +801,27 @@ export async function POST(req: NextRequest) {
     const lastAssistantMessage = getLastAssistantMessage(messages);
     const lowerAssistantMessage = normalizeText(lastAssistantMessage);
 
-    let lead = extractLeadDataFromMessages(messages);
-    lead = enrichLeadFromMessages(lead, messages);
+    /**
+     * "Start again" has to actually start again.
+     *
+     * This route keeps nothing between turns — it rebuilds the lead from the
+     * transcript every time. So answering "Start again" with an empty lead
+     * changed nothing: the next message re-read the whole history and the old
+     * service, budget and name came straight back. Reading only what follows
+     * the reset makes the visitor's request mean something. It matters more
+     * now that the widget keeps the conversation across a reload.
+     */
+    const resetAt = messages.reduce(
+      (latest, message, index) =>
+        message.role === "user" && normalizeText(message.content) === "start again"
+          ? index
+          : latest,
+      -1,
+    );
+    const liveMessages = resetAt === -1 ? messages : messages.slice(resetAt + 1);
+
+    let lead = extractLeadDataFromMessages(liveMessages);
+    lead = enrichLeadFromMessages(lead, liveMessages);
 
     // The site's own data answers before the hosted bot gets a turn. The bot
     // is a crawl of this site, so on anything the site states outright — what
@@ -1024,7 +1043,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return persistChatLead(req, updatedLead, messages, sessionId);
+      return persistChatLead(req, updatedLead, liveMessages, sessionId);
     }
 
     // 9. Pricing intent
@@ -1132,7 +1151,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 13. Completion
-    const refreshedLead = enrichLeadFromMessages(lead, messages);
+    const refreshedLead = enrichLeadFromMessages(lead, liveMessages);
     const refreshedNextField = getNextMissingField(refreshedLead);
 
     if (
@@ -1161,7 +1180,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return persistChatLead(req, refreshedLead, messages, sessionId);
+      return persistChatLead(req, refreshedLead, liveMessages, sessionId);
     }
 
     // 14. Default staged question
