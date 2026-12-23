@@ -68,6 +68,40 @@ export const CHAT_KNOWLEDGE = {
     ]
   },
 
+  /**
+   * "Talk to team" has always been a quick reply, but nothing answered it:
+   * neither this knowledge base nor the hosted bot carried a phone number, so
+   * the bot replied "I don't have verified information on how to talk to the
+   * HNX team" and the lead stopped there. These details mirror /contact.
+   */
+  contact: {
+    keywords: [
+      "contact","contact you","contact us","contact team","contact number","contact details",
+      "talk to team","talk to the team","talk to a human","talk to human","talk to someone",
+      "speak to someone","speak to a human","speak to team","human","real person","agent",
+      "representative","sales team","support team","customer care","customer support",
+      "call","call me","call you","phone","phone number","mobile number","your number",
+      "whatsapp","whatsapp number","email","email address","mail","mail id",
+      "book a call","book call","schedule a call","schedule call","arrange a call",
+      "book a meeting","schedule a meeting","set up a meeting","meeting",
+      "consultation","free consultation","book consultation","book a consultation",
+      "demo","book a demo","request a demo","get in touch","reach you","reach out",
+      "how to contact","how do i contact","where are you","office address","address",
+      "baat karni hai","baat karna hai","baat karo","team se baat","team se baat karni hai",
+      "call karo","call kar do","number do","number dedo","number chahiye",
+      "kaise contact","contact kaise","sampark","milna hai","meeting fix karo"
+    ],
+    response:
+      "Happy to connect you with the team.\n\n• Phone → +91 98963 24736 or +91 98175 58010\n• WhatsApp → wa.me/919896324736\n• Email → hnxtechnologies@gmail.com\n• Or use the contact form at /contact to book a free consultation\n\nIf you tell me what you want to build and your rough budget, I'll pass those details along so the first call is useful.",
+    quickReplies: [
+      "Book a consultation",
+      "Share my requirement",
+      "Web Development",
+      "Custom CRM Systems",
+      "AI & Automation"
+    ]
+  },
+
   abuse: {
     keywords: [
       "fuck","fck","fuk","fucking","shit","bullshit",
@@ -203,8 +237,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for web development:\n\n• Business website → best for company profile, services, credibility, and inquiries.\n• Ecommerce website → best for selling products online.\n• Landing page → best for ads, campaigns, and lead generation.\n• Portfolio website → best for showcasing work and projects.\n• Custom web platform → best for dashboards, portals, and advanced workflows.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for web development pricing:\n\n• Basic website / landing page → ₹10k – ₹25k\n• Standard business website / ecommerce starter → ₹25k – ₹50k\n• Advanced web platform / ecommerce / custom portal → ₹50k – ₹1L+\n\nThe final cost depends on pages, features, integrations, design quality, and complexity. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 25k", "25k–50k", "50k–1L", "Above 1L"]
+        "Here's our web development pricing:\n\n• Starter → ₹25,000+ (landing page, responsive UI, contact form)\n• Growth → ₹55,000+ (multi-page website, SEO setup, analytics) — most popular\n• Premium → custom quote (custom web app, admin panel, integrations)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹25k", "₹25k–₹55k", "₹55k–₹1L", "Above ₹1L"]
     },
 
     "SaaS Development": {
@@ -265,8 +299,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for SaaS:\n\n• MVP SaaS → best if you want to launch fast and validate an idea.\n• Business SaaS → best for dashboards and workflows for businesses.\n• Marketplace SaaS → best for multiple users or vendors.\n• Subscription platform → best for recurring paid access.\n• Internal SaaS → best for tools used inside an organization.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for SaaS development pricing:\n\n• Basic MVP SaaS → ₹50k – ₹1L\n• Standard SaaS platform → ₹1L – ₹3L\n• Advanced SaaS product → ₹3L+\n\nThe final cost depends on billing, dashboards, user roles, integrations, and architecture. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["50k–1L", "1L–3L", "3L+", "Need expert help"]
+        "Here's our SaaS development pricing:\n\n• MVP → ₹75,000+ (auth, dashboard, basic billing)\n• Growth → ₹1,50,000+ (roles, subscription billing, admin controls) — most popular\n• Scale → custom quote (multi-tenant design, advanced reporting, automation)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹75k", "₹75k–₹1.5L", "₹1.5L–₹3L", "Above ₹3L"]
     },
 
     "Mobile App Development": {
@@ -326,8 +360,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for mobile apps:\n\n• Business app → for company services, operations, or internal processes.\n• Customer app → for user accounts, services, orders, or engagement.\n• Booking app → for appointments and scheduling.\n• Ecommerce app → for shopping and ordering.\n• Internal team app → for staff workflows and reporting.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for mobile app pricing:\n\n• Basic mobile app → ₹30k – ₹70k\n• Standard mobile app → ₹70k – ₹1.5L\n• Advanced mobile app → ₹1.5L+\n\nThe final cost depends on screens, APIs, roles, notifications, admin needs, and complexity. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 50k", "50k–1L", "1L–2L", "Above 2L"]
+        "Here's our mobile app pricing:\n\n• Starter App → ₹90,000+ (8 screens, auth, backend integration)\n• Business App → ₹1,60,000+ (15 screens, payments, notifications) — most popular\n• Advanced App → custom quote (realtime data, role access, advanced backend)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹90k", "₹90k–₹1.6L", "₹1.6L–₹3L", "Above ₹3L"]
     },
 
     "Custom CRM Systems": {
@@ -396,8 +430,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for custom CRM systems:\n\n• Lead management → capture and track leads.\n• Sales pipeline → deals, stages, and forecasting.\n• Customer support → ticketing and service workflows.\n• Workflow automation → approvals and follow-ups.\n• Custom CRM workflows → CRM modules built around your exact process.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for custom CRM system pricing:\n\n• Basic CRM setup → ₹25k – ₹50k\n• Standard custom CRM system → ₹50k – ₹1L\n• Advanced CRM with automation and AI insights → ₹1L+\n\nThe final cost depends on workflows, automations, integrations, users, and reporting needs. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 50k", "50k–1L", "1L–2L", "Above 2L"]
+        "Here's our custom CRM pricing:\n\n• CRM Starter → ₹1,20,000+ (lead module, pipeline, basic reports)\n• CRM Growth → ₹2,25,000+ (workflows, roles, realtime dashboards) — most popular\n• CRM Enterprise → custom quote (AI insights, advanced automation, integrations)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹1.2L", "₹1.2L–₹2.25L", "₹2.25L–₹5L", "Above ₹5L"]
     },
 
     "DevOps": {
@@ -463,8 +497,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for DevOps:\n\n• CI/CD setup → automated testing and deployment.\n• Docker & Kubernetes → scalable containerized deployment.\n• Infrastructure as Code → repeatable infra setup.\n• Monitoring & reliability → uptime, alerting, and observability.\n• Cloud deployment → production deployment workflows.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for DevOps pricing:\n\n• Basic CI/CD or deployment setup → ₹20k – ₹50k\n• Standard DevOps implementation → ₹50k – ₹1L\n• Advanced infra automation → ₹1L+\n\nThe final cost depends on environments, infra complexity, monitoring, and automation depth. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 50k", "50k–1L", "1L–2L", "Above 2L"]
+        "Here's our DevOps pricing:\n\n• Deploy Starter → ₹35,000+ (hosting, domain + SSL, basic CI)\n• Release System → ₹80,000+ (build pipeline, staging, monitoring) — most popular\n• Advanced DevOps → custom quote (rollback, infra automation, alerts)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹35k", "₹35k–₹80k", "₹80k–₹1.5L", "Above ₹1.5L"]
     },
 
     "AI & Automation": {
@@ -539,8 +573,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for AI & Automation:\n\n• AI chatbot → website assistant and FAQs.\n• Lead automation → capture and qualify leads.\n• Customer support automation → reduce manual support effort.\n• Internal workflow automation → automate repetitive business operations.\n• Document processing → extract data from files and forms.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for AI & Automation pricing:\n\n• Basic chatbot or workflow automation → ₹30k – ₹75k\n• Standard AI automation system → ₹75k – ₹1.5L\n• Advanced AI agent / business automation → ₹1.5L+\n\nThe final cost depends on integrations, data sources, workflows, and model usage. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 50k", "50k–1L", "1L–2L", "Above 2L"]
+        "Here's our AI & automation pricing:\n\n• AI Starter → ₹60,000+ (prompt setup, basic assistant, lead capture)\n• AI Workflow → ₹1,20,000+ (workflow logic, data integration, reports) — most popular\n• AI System → custom quote (multi-step agents, custom data, automation engine)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹60k", "₹60k–₹1.2L", "₹1.2L–₹2.5L", "Above ₹2.5L"]
     },
 
     "Cloud Solutions": {
@@ -609,8 +643,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for Cloud Solutions:\n\n• Cloud architecture → scalable cloud systems.\n• Migration → move apps or infra to cloud.\n• Deployment → launch production systems.\n• Scaling → growth, load handling, and reliability.\n• Cost optimization → reduce cloud spend.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for Cloud Solutions pricing:\n\n• Basic cloud setup → ₹20k – ₹50k\n• Standard architecture / migration → ₹50k – ₹1L\n• Advanced cloud transformation → ₹1L+\n\nThe final cost depends on providers, environments, workloads, security, and scaling needs. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 50k", "50k–1L", "1L–2L", "Above 2L"]
+        "Here's our cloud pricing:\n\n• Cloud Starter → ₹50,000+ (app hosting, database, SSL)\n• Cloud Growth → ₹1,10,000+ (CDN, backups, monitoring) — most popular\n• Cloud Scale → custom quote (load balancing, disaster recovery, cost optimization)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹50k", "₹50k–₹1.1L", "₹1.1L–₹2L", "Above ₹2L"]
     },
 
     "UI/UX Design": {
@@ -676,8 +710,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for UI/UX Design:\n\n• UI design → polished screens and visuals.\n• UX research → user understanding and product decisions.\n• Wireframing → structure before development.\n• Prototype → interactive mockups and testing.\n• Design system → consistent scalable product design.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for UI/UX Design pricing:\n\n• Basic design package → ₹10k – ₹25k\n• Standard design workflow → ₹25k – ₹50k\n• Advanced product design system → ₹50k+\n\nThe final cost depends on number of screens, prototypes, design system depth, and research needs. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 25k", "25k–50k", "50k–1L", "Above 1L"]
+        "Here's our UI/UX design pricing:\n\n• UI Starter → ₹25,000+ (wireframe, UI design, responsive layout)\n• Product Design → ₹65,000+ (user flows, screens, prototype) — most popular\n• Design System → custom quote (components, guidelines, handoff)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹25k", "₹25k–₹65k", "₹65k–₹1.5L", "Above ₹1.5L"]
     },
 
     "Digital Growth": {
@@ -765,8 +799,8 @@ export const CHAT_KNOWLEDGE = {
       suggestionMessage:
         "Sure — here's a simple guide for Digital Growth:\n\n• SEO → improve search visibility.\n• Analytics setup → measure users and conversions.\n• Performance optimization → improve speed and Core Web Vitals.\n• Conversion optimization → improve leads and sales.\n• Technical audit → identify growth blockers.\n\nWhich one sounds closest to your requirement?",
       pricingMessage:
-        "No problem — here's a rough idea for Digital Growth pricing:\n\n• Basic SEO / analytics setup → ₹10k – ₹25k\n• Standard growth optimization → ₹25k – ₹50k\n• Advanced growth strategy / CRO / performance work → ₹50k+\n\nThe final cost depends on current setup, goals, reporting, and optimization scope. Our team will review your exact requirement and suggest the final quotation.\n\nWhich range fits you best?",
-      pricingQuickReplies: ["Under 25k", "25k–50k", "50k–1L", "Above 1L"]
+        "Here's our digital growth pricing:\n\n• SEO Setup → ₹18,000+ (audit, meta setup, Search Console)\n• Growth SEO → ₹35,000/month (technical fixes, reports, tracking) — most popular\n• SEO System → custom quote (schema, content plan, dashboards)\n\nFinal cost depends on scope, integrations, and complexity. Our team will review your exact requirement and share the final quotation.\n\nWhat budget range are you working with?",
+      pricingQuickReplies: ["Under ₹18k", "₹18k–₹35k/month", "Above ₹35k/month", "Need expert help"]
     }
   }
 } as const;

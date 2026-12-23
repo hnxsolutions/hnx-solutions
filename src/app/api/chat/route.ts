@@ -3,6 +3,7 @@ import {
   extractLeadDataFromMessages,
   getNextMissingField,
   buildLeadMessage,
+  looksLikePersonName,
   type ChatMessage,
 } from "@/lib/lead-parser";
 import { CHAT_KNOWLEDGE } from "@/data/chat-knowledge";
@@ -65,12 +66,36 @@ async function proxyChatToAzure(body: Record<string, unknown>) {
     }
 
     const data = await azureResponse.json();
+    const payload = (data as {
+      data?: {
+        confidence?: string;
+        answer?: string;
+        needsHumanSupport?: boolean;
+      };
+    })?.data;
+    const answer = payload?.answer?.trim() ?? "";
 
-    // A low-confidence answer is the bot saying it does not know. The local
-    // knowledge base may well know, so let it try rather than passing on a
-    // shrug.
-    const payload = (data as { data?: { confidence?: string; answer?: string } })?.data;
-    if (payload?.confidence === "low" && !payload?.answer?.trim()) {
+    // A low-confidence answer is the bot saying it does not know, and it says
+    // so at length: "I don't have verified information on how to talk to the
+    // HNX team" is what a visitor got when asking for a phone number. Passing
+    // that on wastes the local knowledge base, which does know. The same goes
+    // for needsHumanSupport, which is the bot asking to be handed over.
+    if (
+      !answer ||
+      payload?.confidence === "low" ||
+      payload?.needsHumanSupport === true
+    ) {
+      return null;
+    }
+
+    // The bot indexed this site before its prices moved to rupees, so it still
+    // quotes "$25,000" for a ₹25,000 package. Until it is re-crawled, answer
+    // from the local knowledge base rather than quote the wrong currency.
+    // Remove this once the index is refreshed.
+    if (/\$\s?\d/.test(answer)) {
+      console.warn(
+        "Azure chatbot answered with a dollar amount — its index predates the rupee switch; answering from local knowledge instead.",
+      );
       return null;
     }
 
@@ -118,17 +143,55 @@ const NEUTRAL_WORDS = new Set([
   "understood",
 ]);
 
+/**
+ * Every budget bracket any service can offer, because detectBudgetOption
+ * matches the visitor's reply against this list exactly. The brackets straddle
+ * each service's package tiers in src/data/services.ts, so a bracket that is
+ * added to a pricingQuickReplies list has to be added here too or the reply
+ * stops registering as a budget.
+ */
 const GLOBAL_BUDGET_OPTIONS = [
-  "Under 25k",
-  "25k–50k",
-  "50k–1L",
-  "Above 1L",
-  "Under 50k",
-  "50k–1L",
-  "1L–2L",
-  "Above 2L",
-  "1L–3L",
-  "3L+",
+  // Web Development
+  "Under ₹25k",
+  "₹25k–₹55k",
+  "₹55k–₹1L",
+  "Above ₹1L",
+  // SaaS Development
+  "Under ₹75k",
+  "₹75k–₹1.5L",
+  "₹1.5L–₹3L",
+  "Above ₹3L",
+  // Mobile App Development
+  "Under ₹90k",
+  "₹90k–₹1.6L",
+  "₹1.6L–₹3L",
+  // Custom CRM Systems
+  "Under ₹1.2L",
+  "₹1.2L–₹2.25L",
+  "₹2.25L–₹5L",
+  "Above ₹5L",
+  // DevOps
+  "Under ₹35k",
+  "₹35k–₹80k",
+  "₹80k–₹1.5L",
+  "Above ₹1.5L",
+  // AI & Automation
+  "Under ₹60k",
+  "₹60k–₹1.2L",
+  "₹1.2L–₹2.5L",
+  "Above ₹2.5L",
+  // Cloud Solutions
+  "Under ₹50k",
+  "₹50k–₹1.1L",
+  "₹1.1L–₹2L",
+  "Above ₹2L",
+  // UI/UX Design
+  "₹25k–₹65k",
+  "₹65k–₹1.5L",
+  // Digital Growth
+  "Under ₹18k",
+  "₹18k–₹35k/month",
+  "Above ₹35k/month",
   "Need expert help",
 ];
 
@@ -355,43 +418,62 @@ function isSuggestionIntent(text: string) {
   );
 }
 
+/**
+ * Visitors here write Hinglish as often as English — "website kitne me ban
+ * jayegi" is the same question as "how much for a website" and used to fall
+ * through to the generic prompt. Bare "kitna" is deliberately absent: "kitna
+ * time lagega" is a timeline question, and pricing is tested first.
+ */
+const PRICING_PHRASES = [
+  "price",
+  "pricing",
+  "cost",
+  "budget",
+  "how much",
+  "quotation",
+  "quote",
+  "charge",
+  "fees",
+  "kitne me",
+  "kitne ka",
+  "kitne ki",
+  "kitni ki",
+  "kharcha",
+  "kharch",
+  "daam",
+  "paisa",
+  "paise",
+  "rupay",
+];
+
+const TIMELINE_PHRASES = [
+  "timeline",
+  "time",
+  "how long",
+  "delivery",
+  "duration",
+  "deadline",
+  "kitna time",
+  "kitne din",
+  "kitna samay",
+  "kab tak",
+  "kab milega",
+];
+
 function isPricingIntent(text: string) {
   const input = normalizeText(text);
 
-  return (
-    input.includes("price") ||
-    input.includes("pricing") ||
-    input.includes("cost") ||
-    input.includes("budget") ||
-    input.includes("how much") ||
-    input.includes("quotation") ||
-    input.includes("quote")
-  );
+  return PRICING_PHRASES.some((phrase) => input.includes(phrase));
 }
 
 function isTimelineIntent(text: string) {
   const input = normalizeText(text);
 
-  return (
-    input.includes("timeline") ||
-    input.includes("time") ||
-    input.includes("how long") ||
-    input.includes("delivery") ||
-    input.includes("duration") ||
-    input.includes("deadline")
-  );
+  return TIMELINE_PHRASES.some((phrase) => input.includes(phrase));
 }
 
 function isEmail(text: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text.trim());
-}
-
-function looksLikeName(text: string) {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
-  if (trimmed.length < 2 || trimmed.length > 60) return false;
-  if (trimmed.includes("@")) return false;
-  return /^[a-zA-Z][a-zA-Z\s.'-]+$/.test(trimmed);
 }
 
 function detectUseCaseFromCurrentService(
@@ -473,10 +555,21 @@ function enrichLeadFromMessages(lead: LeadData, messages: ChatMessage[]) {
     }
   }
 
+  // Only the reply that answers a request for a name counts. Scanning every
+  // user message instead meant a use-case chip like "Lead management" was
+  // filed as the lead's name, because it is two plain words and arrives
+  // earlier in the thread.
   if (!enriched.name) {
-    for (let i = userMessages.length - 1; i >= 0; i--) {
-      if (looksLikeName(userMessages[i])) {
-        enriched.name = userMessages[i].trim();
+    for (let i = messages.length - 1; i >= 1; i--) {
+      if (messages[i].role !== "user") continue;
+
+      const asked = normalizeText(messages[i - 1].content);
+      const wasAskedForName =
+        messages[i - 1].role === "assistant" &&
+        (asked.includes("share your name") || asked.includes("your name"));
+
+      if (wasAskedForName && looksLikePersonName(messages[i].content)) {
+        enriched.name = messages[i].content.trim();
         break;
       }
     }
@@ -609,12 +702,37 @@ export async function POST(req: NextRequest) {
       lowerAssistantMessage.includes("approximate budget") ||
       lowerAssistantMessage.includes("budget for this");
 
+    // Once the lead is being asked for a name, email or phone, their reply is
+    // contact detail, not a brief. The fuzzy service matcher does not know
+    // that: it read "Karandeep Singh" as Digital Growth with high confidence
+    // and overwrote the service the visitor had actually asked about, so the
+    // lead reached the team under the wrong one.
+    const isContactDetailStage =
+      nextField === "name" ||
+      nextField === "email" ||
+      nextField === "phone" ||
+      lowerAssistantMessage.includes("share your name") ||
+      lowerAssistantMessage.includes("email address") ||
+      lowerAssistantMessage.includes("phone number");
+
     // 1. Abuse
     if (matchIntent(lastUserMessage, CHAT_KNOWLEDGE.abuse.keywords)) {
       return NextResponse.json({
         mode: "text",
         message: CHAT_KNOWLEDGE.abuse.response,
         quickReplies: CHAT_KNOWLEDGE.abuse.quickReplies,
+      });
+    }
+
+    // 1b. Contact details. Checked before the staged lead questions so that
+    // "talk to team" is answered rather than treated as a project detail —
+    // someone asking for a phone number is the furthest along, not the least.
+    if (matchIntent(lastUserMessage, CHAT_KNOWLEDGE.contact.keywords)) {
+      return NextResponse.json({
+        mode: "text",
+        message: CHAT_KNOWLEDGE.contact.response,
+        quickReplies: CHAT_KNOWLEDGE.contact.quickReplies,
+        collected: lead,
       });
     }
 
@@ -814,6 +932,29 @@ export async function POST(req: NextRequest) {
     const serviceDetection = detectServiceFromKnowledge(lastUserMessage);
     const detectedService = serviceDetection.service;
 
+    // 11a. "How much for a website" names a service and asks a price in one
+    // breath, and so does "website kitne me ban jayegi". Step 9 could not
+    // answer either — no service was on the lead yet — and the branches below
+    // would reply with the use-case question, which reads as dodging the
+    // question that was actually asked. Quote the service instead and let the
+    // use case come out of the budget reply.
+    if (isPricingIntent(lastUserMessage) && detectedService && !isContactDetailStage) {
+      const pricedConfig = getServiceConfig(detectedService);
+
+      if (pricedConfig) {
+        return NextResponse.json({
+          mode: "text",
+          message: pricedConfig.pricingMessage,
+          quickReplies: [...pricedConfig.pricingQuickReplies],
+          collected: {
+            ...lead,
+            projectType: detectedService,
+          },
+          nextField: "budget",
+        });
+      }
+    }
+
     const isExplicitSwitchPhrase =
       CHAT_KNOWLEDGE.serviceSwitchPhrases.some((phrase) =>
         normalizeText(lastUserMessage).includes(normalizeText(phrase))
@@ -834,7 +975,8 @@ export async function POST(req: NextRequest) {
       detectedService &&
       detectedService !== currentService &&
       canSwitchService &&
-      !isLowSignalSingleWord
+      !isLowSignalSingleWord &&
+      !isContactDetailStage
     ) {
       const serviceConfig = getServiceConfig(detectedService);
 
