@@ -7,6 +7,7 @@ import {
   type ChatMessage,
 } from "@/lib/lead-parser";
 import { CHAT_KNOWLEDGE } from "@/data/chat-knowledge";
+import { saveLead } from "@/lib/leads/save";
 import {
   detectServiceFromKnowledge,
   getServiceConfig,
@@ -702,6 +703,77 @@ function answerFromSiteKnowledge(
   return null;
 }
 
+/**
+ * Write the finished chat lead down, then tell the visitor it is with the team.
+ *
+ * Until this existed the assistant collected a name, an email and a budget,
+ * said the team would be in touch, and threw the lot away: the route answered
+ * with { action: "save_lead" } and nothing on either side ever acted on it.
+ *
+ * The route is stateless and rebuilds the lead from the transcript on every
+ * turn, so the completion branch can fire again on later messages. The key
+ * below makes that harmless — the same visitor, email and day resolve to the
+ * same lead, and a repeat returns the stored one instead of a duplicate. A
+ * genuinely new enquiry on another day still gets through.
+ */
+async function persistChatLead(
+  req: NextRequest,
+  lead: LeadData,
+  messages: ChatMessage[],
+  sessionId: string,
+) {
+  const email = (lead.email || "").trim().toLowerCase();
+  const name = (lead.name || "").trim();
+  const day = new Date().toISOString().slice(0, 10);
+  const who = sessionId || email;
+
+  const result = await saveLead({
+    name,
+    email,
+    phone: lead.phone || "",
+    projectType: lead.projectType || "General Inquiry",
+    budget: lead.budget || "",
+    // The model requires a message; the guided flow never asks for one, so the
+    // answers it did collect stand in for it.
+    message: buildLeadMessage(lead) || "Enquiry raised through the chat assistant.",
+    source: "ai_chat",
+    submissionKey: `chat_${who}_${email}_${day}`,
+    ipAddress:
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "",
+    userAgent: req.headers.get("user-agent") || "",
+    chatTranscript: messages,
+  });
+
+  if (!result.ok) {
+    // Storing failed, so this reply is the only place the details still exist.
+    // Hand over a way to reach a human rather than claiming it was received.
+    return NextResponse.json({
+      mode: "text",
+      message:
+        `Sorry ${name || "there"} — I could not pass your details on just now. Please reach the team directly and they will pick this up:\n\n` +
+        "• Phone → +91 98963 24736 or +91 98175 58010\n" +
+        "• WhatsApp → wa.me/919896324736\n" +
+        "• Email → hnxtechnologies@gmail.com",
+      quickReplies: ["Start again"],
+      collected: lead,
+    });
+  }
+
+  const firstName = name.split(" ")[0] || "there";
+
+  return NextResponse.json({
+    mode: "text",
+    message:
+      `Thanks ${firstName} — your details are with our team. Someone from HNX will contact you on ${email} shortly.\n\n` +
+      "Anything else you would like to know meanwhile?",
+    quickReplies: ["What do you build?", "Talk to the team", "Start again"],
+    collected: lead,
+    leadId: result.lead.id,
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -715,6 +787,9 @@ export async function POST(req: NextRequest) {
         : typeof body.message === "string"
           ? body.message
           : "";
+
+    const sessionId =
+      typeof body.sessionId === "string" ? body.sessionId.trim() : "";
 
     const messages: ChatMessage[] = Array.isArray(body.messages)
       ? body.messages
@@ -949,21 +1024,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return NextResponse.json({
-        mode: "action",
-        action: "save_lead",
-        message:
-          "Thanks — I have the details needed. Please confirm and our team will contact you shortly.",
-        data: {
-          name: updatedLead.name || "",
-          email: updatedLead.email || "",
-          phone: updatedLead.phone || "",
-          projectType: updatedLead.projectType || "General Inquiry",
-          budget: updatedLead.budget || "",
-          message: buildLeadMessage(updatedLead),
-          chatTranscript: messages,
-        },
-      });
+      return persistChatLead(req, updatedLead, messages, sessionId);
     }
 
     // 9. Pricing intent
@@ -1100,21 +1161,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return NextResponse.json({
-        mode: "action",
-        action: "save_lead",
-        message:
-          "Thanks — I have the details needed. Please confirm and our team will contact you shortly.",
-        data: {
-          name: refreshedLead.name || "",
-          email: refreshedLead.email || "",
-          phone: refreshedLead.phone || "",
-          projectType: refreshedLead.projectType || "General Inquiry",
-          budget: refreshedLead.budget || "",
-          message: buildLeadMessage(refreshedLead),
-          chatTranscript: messages,
-        },
-      });
+      return persistChatLead(req, refreshedLead, messages, sessionId);
     }
 
     // 14. Default staged question

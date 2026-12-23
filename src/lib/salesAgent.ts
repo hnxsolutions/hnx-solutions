@@ -46,6 +46,14 @@ const SERVICE_INTEREST_BY_PROJECT_TYPE: Partial<
   "Cloud Solutions": "cloud_devops",
   "UI/UX Design": "ui_ux_design",
   "Full-Stack Solution": "website_development",
+
+  // The chat assistant labels a lead with the knowledge base's own service
+  // names, which are not the contact form's enum. Without these a chat lead
+  // reached the Sales Agent with no service_interest at all.
+  "Web Development": "website_development",
+  "SaaS Development": "saas_development",
+  "Mobile App Development": "mobile_app_development",
+  "DevOps": "cloud_devops",
 };
 
 export function mapProjectTypeToServiceInterest(projectType: string) {
