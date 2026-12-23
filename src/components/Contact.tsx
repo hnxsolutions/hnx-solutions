@@ -1,5 +1,6 @@
 "use client";
 import { useState, FormEvent, useRef } from "react";
+import { BUDGET_OPTIONS } from "@/lib/validators";
 import { motion } from "framer-motion";
 import { HiMail, HiLocationMarker, HiPhone, HiArrowRight } from "react-icons/hi";
 import { FiGithub, FiLinkedin, FiInstagram } from "react-icons/fi";
@@ -250,11 +251,9 @@ export default function Contact() {
                   <option value="" disabled>
                     Select budget range
                   </option>
-                  <option>Under ₹1,000</option>
-                  <option>₹1,000 - ₹3,000</option>
-                  <option>₹3,000 - ₹8,000</option>
-                  <option>₹8,000 - ₹15,000</option>
-                  <option>₹15,000+</option>
+                  {BUDGET_OPTIONS.map((option) => (
+                    <option key={option}>{option}</option>
+                  ))}
                 </select>
               </div>
 
