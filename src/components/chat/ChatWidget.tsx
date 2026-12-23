@@ -19,7 +19,14 @@ type ChatbotReply = {
 
 const SESSION_STORAGE_KEY = "hnx_chat_session_id";
 const MAX_MESSAGE_LENGTH = 1000;
-const CHATBOT_TIMEOUT_MS = 20_000;
+/**
+ * The service runs on Azure App Service and sleeps when idle. A warm reply
+ * comes back in about 10s, but the first request after a quiet spell spends
+ * most of a minute starting the container — measured at 39s. The old 20s
+ * budget aborted exactly those first requests, so the bot looked broken to
+ * whoever opened the site first.
+ */
+const CHATBOT_TIMEOUT_MS = 60_000;
 const API_FAILURE_MESSAGE =
   "Sorry, I'm having trouble connecting right now. Please try again in a moment.";
 const UNKNOWN_REPLY_MESSAGE = "Sorry, I could not understand that.";
@@ -101,31 +108,63 @@ function getStringField(data: Record<string, unknown>, field: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
+function readReplyFrom(data: Record<string, unknown>) {
+  return (
+    getStringField(data, "reply") ||
+    getStringField(data, "response") ||
+    getStringField(data, "answer") ||
+    getStringField(data, "message") ||
+    getStringField(data, "text")
+  );
+}
+
 function extractBotReply(data: unknown) {
   if (!isRecord(data)) {
     return UNKNOWN_REPLY_MESSAGE;
   }
 
-  const reply =
-    getStringField(data, "reply") ||
-    getStringField(data, "response") ||
-    getStringField(data, "answer") ||
-    getStringField(data, "message") ||
-    getStringField(data, "text");
+  // The current bot wraps its answer: { success, data: { answer, ... } }.
+  // Older deployments returned it at the top level, and the widget is pointed
+  // at whichever one the environment names, so both shapes are read rather
+  // than assuming the newest. Without the nested branch a perfectly good 200
+  // response renders as "unknown reply".
+  const nested = isRecord(data.data) ? readReplyFrom(data.data) : "";
 
-  return reply || UNKNOWN_REPLY_MESSAGE;
+  return readReplyFrom(data) || nested || UNKNOWN_REPLY_MESSAGE;
 }
 
+/** Offered when the bot says it could not answer, so the thread is not a dead end. */
+const HUMAN_SUPPORT_REPLIES = ["Talk to the team", "Book a call", "What do you build?"];
+
 function extractQuickReplies(data: unknown) {
-  if (!isRecord(data) || !Array.isArray(data.quickReplies)) {
+  if (!isRecord(data)) {
     return [];
   }
 
-  return data.quickReplies
-    .filter((reply): reply is string => typeof reply === "string")
-    .map((reply) => reply.trim())
-    .filter(Boolean)
-    .slice(0, 6);
+  const source = Array.isArray(data.quickReplies)
+    ? data.quickReplies
+    : isRecord(data.data) && Array.isArray(data.data.quickReplies)
+      ? data.data.quickReplies
+      : null;
+
+  if (source) {
+    return source
+      .filter((reply): reply is string => typeof reply === "string")
+      .map((reply) => reply.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+  }
+
+  // The hosted bot sends no quick replies, but it does say when it has run out
+  // of ground to stand on. Turning that flag into options is the difference
+  // between "I don't know" ending the conversation and it handing the visitor
+  // somewhere useful.
+  const payload = isRecord(data.data) ? data.data : data;
+  if (payload.needsHumanSupport === true || payload.confidence === "low") {
+    return HUMAN_SUPPORT_REPLIES;
+  }
+
+  return [];
 }
 
 async function readJsonResponse(response: Response): Promise<unknown> {
@@ -146,11 +185,20 @@ async function fetchChatbotReply(
   sessionId: string,
   message: string,
 ): Promise<ChatbotReply> {
-  const chatbotApiUrl = process.env.NEXT_PUBLIC_CHATBOT_API_URL;
-
-  if (!chatbotApiUrl) {
-    throw new Error("Missing NEXT_PUBLIC_CHATBOT_API_URL");
-  }
+  /**
+   * Same-origin by default, so the server decides where the answer comes from.
+   *
+   * Calling the hosted bot straight from the browser meant that when that
+   * service stopped, the chat stopped with it — there was no way to reach the
+   * knowledge base this site already ships. Going through /api/chat lets the
+   * route try the hosted bot and answer locally if it cannot, keeps the bot's
+   * address out of the public bundle (so changing it needs no redeploy), and
+   * removes the dependency on the bot's CORS configuration.
+   *
+   * NEXT_PUBLIC_CHATBOT_API_URL still wins if it is set, so an existing
+   * deployment keeps working exactly as before.
+   */
+  const chatbotApiUrl = process.env.NEXT_PUBLIC_CHATBOT_API_URL || "/api/chat";
 
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => {
@@ -163,7 +211,12 @@ async function fetchChatbotReply(
       headers: {
         "Content-Type": "application/json",
       },
+      // `question` is what the bot's schema requires — sending only
+      // { sessionId, message } returns 400 "expected string, received
+      // undefined". sessionId rides along so the service can thread a
+      // conversation when it supports it; it is ignored otherwise.
       body: JSON.stringify({
+        question: message,
         sessionId,
         message,
       }),

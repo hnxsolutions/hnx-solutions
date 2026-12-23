@@ -3,6 +3,7 @@ import { contactSchema } from "@/lib/validators";
 import { connectToDatabase } from "@/lib/mongodb";
 import { ContactSubmission } from "@/models/ContactSubmission";
 import { sendContactLeadToSalesAgent } from "@/lib/salesAgent";
+import { sendLeadNotification } from "@/lib/email/send";
 
 export async function POST(req: NextRequest) {
   try {
@@ -33,6 +34,27 @@ export async function POST(req: NextRequest) {
         status: salesAgentResult.status,
         skipped: salesAgentResult.skipped,
         error: salesAgentResult.error,
+      });
+    }
+
+    // Notification only. The lead is already saved above, so a mail failure is
+    // logged and ignored rather than failing the visitor's submission.
+    const emailResult = await sendLeadNotification({
+      name: data.name,
+      email: data.email,
+      message: data.message,
+      projectType: data.projectType,
+      budget: data.budget,
+      source: "Contact form",
+      reference: savedSubmission._id.toString(),
+      submittedAt: savedSubmission.createdAt ?? new Date(),
+    });
+
+    if (!emailResult.ok) {
+      console.warn("Contact lead email notification not sent", {
+        sourceExternalId,
+        skipped: emailResult.skipped ?? false,
+        reason: "reason" in emailResult ? emailResult.reason : emailResult.error,
       });
     }
 

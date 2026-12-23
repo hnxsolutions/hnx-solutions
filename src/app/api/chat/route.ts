@@ -10,14 +10,20 @@ import { CHAT_KNOWLEDGE } from "@/data/chat-knowledge";
 type LeadData = ReturnType<typeof extractLeadDataFromMessages>;
 type ServiceName = keyof typeof CHAT_KNOWLEDGE.services;
 
-const AZURE_CHATBOT_FALLBACK_RESPONSE = {
-  mode: "text",
-  message:
-    "Sorry, chatbot service is unavailable right now. Please try again or contact our team directly.",
-  quickReplies: ["Try again", "Talk to team"],
-};
+/** How long to wait for the hosted bot before answering locally instead. */
+const AZURE_TIMEOUT_MS = 55_000;
 
-async function proxyChatToAzure(body: unknown) {
+/**
+ * Ask the hosted bot, or give up quietly so the local one can answer.
+ *
+ * Returning `null` on failure is the whole point. This used to return a canned
+ * "chatbot service is unavailable" message, which meant that whenever the Azure
+ * app was stopped — as it was, answering 403 for who knows how long — visitors
+ * got that apology even though this file already contains a 772-line knowledge
+ * base perfectly capable of answering them. Falling through costs nothing and
+ * keeps the chat alive.
+ */
+async function proxyChatToAzure(body: Record<string, unknown>) {
   const azureUrl = process.env.AZURE_CHATBOT_API_URL;
 
   if (!azureUrl) {
@@ -32,12 +38,26 @@ async function proxyChatToAzure(body: unknown) {
     headers.Authorization = `Bearer ${process.env.AZURE_CHATBOT_API_KEY}`;
   }
 
+  // The hosted bot's schema requires `question`. The widget may send a plain
+  // message or a transcript, so derive it rather than relying on the caller.
+  const question =
+    typeof body.question === "string" && body.question.trim()
+      ? body.question
+      : typeof body.message === "string"
+        ? body.message
+        : getLastUserMessage(Array.isArray(body.messages) ? body.messages : []);
+
+  if (!question?.trim()) {
+    return null;
+  }
+
   try {
     const azureResponse = await fetch(azureUrl, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, question }),
       cache: "no-store",
+      signal: AbortSignal.timeout(AZURE_TIMEOUT_MS),
     });
 
     if (!azureResponse.ok) {
@@ -45,10 +65,19 @@ async function proxyChatToAzure(body: unknown) {
     }
 
     const data = await azureResponse.json();
+
+    // A low-confidence answer is the bot saying it does not know. The local
+    // knowledge base may well know, so let it try rather than passing on a
+    // shrug.
+    const payload = (data as { data?: { confidence?: string; answer?: string } })?.data;
+    if (payload?.confidence === "low" && !payload?.answer?.trim()) {
+      return null;
+    }
+
     return NextResponse.json(data, { status: azureResponse.status });
   } catch (error) {
-    console.error("Azure chatbot proxy error:", error);
-    return NextResponse.json(AZURE_CHATBOT_FALLBACK_RESPONSE);
+    console.error("Azure chatbot proxy error — answering from local knowledge:", error);
+    return null;
   }
 }
 
@@ -532,9 +561,21 @@ export async function POST(req: NextRequest) {
       return azureResponse;
     }
 
+    // The widget posts a single turn ({ question, message }); other callers
+    // post a transcript. Normalise, so the local bot below always has
+    // something to read even when the hosted bot was skipped.
+    const singleTurn =
+      typeof body.question === "string" && body.question.trim()
+        ? body.question
+        : typeof body.message === "string"
+          ? body.message
+          : "";
+
     const messages: ChatMessage[] = Array.isArray(body.messages)
       ? body.messages
-      : [];
+      : singleTurn
+        ? [{ role: "user", content: singleTurn }]
+        : [];
 
     const lastUserMessage = getLastUserMessage(messages);
     const lastAssistantMessage = getLastAssistantMessage(messages);
