@@ -6,10 +6,11 @@ export type ServiceConfig = (typeof CHAT_KNOWLEDGE.services)[ServiceName];
 type ServiceScore = {
   service: ServiceName;
   score: number;
+  strong: number;
   matchedKeywords: string[];
 };
 
-function normalizeText(text: string) {
+export function normalizeText(text: string) {
   return text
     .toLowerCase()
     .replace(/[^\w\s&/+.-]/g, " ")
@@ -60,6 +61,17 @@ function overlapScore(a: string[], b: string[]) {
   return hits;
 }
 
+/**
+ * Scores a keyword two ways. `strong` counts evidence that the visitor
+ * actually wrote the thing — the whole keyword, or a whole word of it.
+ * `score` adds the character-level guesses on top, which are useful for
+ * ranking two real candidates but mean nothing on their own.
+ *
+ * Keeping them apart matters because the guesses accumulate: every keyword of
+ * every service contributes a point or two for a shared pair of letters, and
+ * with enough keywords an input with no signal in it clears any flat
+ * threshold. "kaise ho" was being read as AI & Automation that way.
+ */
 function scoreKeywordAgainstInput(
   input: string,
   inputTokens: string[],
@@ -68,34 +80,35 @@ function scoreKeywordAgainstInput(
   const normalizedKeyword = normalizeText(keyword);
   const keywordTokens = tokenize(normalizedKeyword);
 
-  let score = 0;
+  let strong = 0;
+  let weak = 0;
 
-  if (!normalizedKeyword) return 0;
+  if (!normalizedKeyword) return { score: 0, strong: 0 };
 
   if (input === normalizedKeyword) {
-    score += 100;
+    strong += 100;
   }
 
   if (input.includes(normalizedKeyword)) {
-    score += normalizedKeyword.length > 8 ? 35 : 25;
+    strong += normalizedKeyword.length > 8 ? 35 : 25;
   }
 
   if (
     keywordTokens.length > 1 &&
     keywordTokens.every((token) => inputTokens.includes(token))
   ) {
-    score += 28;
+    strong += 28;
   }
 
   for (const kToken of keywordTokens) {
     if (inputTokens.includes(kToken)) {
-      score += 12;
+      strong += 12;
       continue;
     }
 
     for (const iToken of inputTokens) {
       if (iToken === kToken) {
-        score += 12;
+        strong += 12;
         continue;
       }
 
@@ -104,7 +117,7 @@ function scoreKeywordAgainstInput(
         iToken.length >= 5 &&
         getPrefix(kToken, 3) === getPrefix(iToken, 3)
       ) {
-        score += 3;
+        weak += 3;
       }
 
       if (
@@ -113,18 +126,18 @@ function scoreKeywordAgainstInput(
         kToken[0] === iToken[0] &&
         kToken.slice(1, 3) === iToken.slice(1, 3)
       ) {
-        score += 1;
+        weak += 1;
       }
 
       const bi = overlapScore(getBigrams(kToken), getBigrams(iToken));
       const tri = overlapScore(getTrigrams(kToken), getTrigrams(iToken));
 
-      if (tri >= 2) score += 2;
-      else if (bi >= 2) score += 1;
+      if (tri >= 2) weak += 2;
+      else if (bi >= 2) weak += 1;
     }
   }
 
-  return score;
+  return { score: strong + weak, strong };
 }
 
 export function matchIntent(text: string, keywords: readonly string[]) {
@@ -132,8 +145,9 @@ export function matchIntent(text: string, keywords: readonly string[]) {
   return keywords.some((keyword) => input.includes(normalizeText(keyword)));
 }
 
-export function getServiceConfig(service: ServiceName): ServiceConfig {
-  return CHAT_KNOWLEDGE.services[service];
+export function getServiceConfig(service?: string | null) {
+  if (!service) return null;
+  return CHAT_KNOWLEDGE.services[service as ServiceName] || null;
 }
 
 export function detectServiceFromKnowledge(inputText: string) {
@@ -146,22 +160,30 @@ export function detectServiceFromKnowledge(inputText: string) {
 
   const results: ServiceScore[] = serviceEntries.map(([service, config]) => {
     let score = 0;
+    let strong = 0;
     const matchedKeywords: string[] = [];
 
     for (const keyword of config.keywords) {
       const keywordScore = scoreKeywordAgainstInput(input, inputTokens, keyword);
 
-      if (keywordScore > 0) {
-        score += keywordScore;
-        matchedKeywords.push(keyword);
+      if (keywordScore.score > 0) {
+        score += keywordScore.score;
+        strong += keywordScore.strong;
+
+        if (keywordScore.strong > 0) {
+          matchedKeywords.push(keyword);
+        }
       }
     }
 
-    score += scoreKeywordAgainstInput(input, inputTokens, service);
+    const nameScore = scoreKeywordAgainstInput(input, inputTokens, service);
+    score += nameScore.score;
+    strong += nameScore.strong;
 
     return {
       service,
       score,
+      strong,
       matchedKeywords,
     };
   });
@@ -171,7 +193,10 @@ export function detectServiceFromKnowledge(inputText: string) {
   const best = results[0];
   const second = results[1];
 
-  if (!best || best.score < 12) {
+  // A service is only detected when a real word matched. Without the `strong`
+  // floor the character-level guesses alone can carry an unrelated input over
+  // the line.
+  if (!best || best.strong < 12 || best.score < 12) {
     return {
       service: null as ServiceName | null,
       confidence: "low" as const,
@@ -192,4 +217,37 @@ export function detectServiceFromKnowledge(inputText: string) {
     confidence: "high" as const,
     scores: results,
   };
+}
+export type SmallTalkName = keyof typeof CHAT_KNOWLEDGE.smallTalk;
+export type SmallTalkConfig = (typeof CHAT_KNOWLEDGE.smallTalk)[SmallTalkName];
+
+/**
+ * Small talk is matched on the whole message for the short entries, because a
+ * two-letter answer like "no" is a refusal on its own and part of "I know" in
+ * a sentence. Longer phrases are allowed to match anywhere.
+ */
+export function matchSmallTalk(text: string): SmallTalkConfig | null {
+  const input = normalizeText(text);
+  if (!input) return null;
+
+  const entries = Object.values(CHAT_KNOWLEDGE.smallTalk) as SmallTalkConfig[];
+
+  for (const entry of entries) {
+    if (entry.exact.some((phrase) => normalizeText(phrase) === input)) {
+      return entry;
+    }
+  }
+
+  for (const entry of entries) {
+    if (
+      entry.phrases.some((phrase) => {
+        const normalized = normalizeText(phrase);
+        return normalized.length >= 8 && input.includes(normalized);
+      })
+    ) {
+      return entry;
+    }
+  }
+
+  return null;
 }

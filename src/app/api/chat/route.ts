@@ -7,9 +7,24 @@ import {
   type ChatMessage,
 } from "@/lib/lead-parser";
 import { CHAT_KNOWLEDGE } from "@/data/chat-knowledge";
+import {
+  detectServiceFromKnowledge,
+  getServiceConfig,
+  matchIntent,
+  matchSmallTalk,
+  normalizeText,
+} from "@/lib/chat-intent";
+import {
+  buildListingAnswer,
+  buildProblemAnswer,
+  buildTopicAnswer,
+  findBusinessProblem,
+  findSiteTopic,
+  isExplainerIntent,
+  isListingIntent,
+} from "@/lib/site-topics";
 
 type LeadData = ReturnType<typeof extractLeadDataFromMessages>;
-type ServiceName = keyof typeof CHAT_KNOWLEDGE.services;
 
 /** How long to wait for the hosted bot before answering locally instead. */
 const AZURE_TIMEOUT_MS = 55_000;
@@ -195,17 +210,7 @@ const GLOBAL_BUDGET_OPTIONS = [
   "Need expert help",
 ];
 
-function normalizeText(text: string) {
-  return text
-    .toLowerCase()
-    .replace(/[^\w\s&/+.-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
-function tokenize(text: string) {
-  return normalizeText(text).split(" ").filter(Boolean);
-}
 
 function getLastAssistantMessage(messages: ChatMessage[]) {
   return (
@@ -217,170 +222,12 @@ function getLastUserMessage(messages: ChatMessage[]) {
   return [...messages].reverse().find((m) => m.role === "user")?.content || "";
 }
 
-function getPrefix(word: string, length: number) {
-  return word.slice(0, length);
-}
 
-function getBigrams(word: string) {
-  const clean = word.trim();
-  const grams: string[] = [];
-  for (let i = 0; i < clean.length - 1; i++) {
-    grams.push(clean.slice(i, i + 2));
-  }
-  return grams;
-}
 
-function getTrigrams(word: string) {
-  const clean = word.trim();
-  const grams: string[] = [];
-  for (let i = 0; i < clean.length - 2; i++) {
-    grams.push(clean.slice(i, i + 3));
-  }
-  return grams;
-}
 
-function overlapScore(a: string[], b: string[]) {
-  if (!a.length || !b.length) return 0;
-  const bSet = new Set(b);
-  let hits = 0;
 
-  for (const item of a) {
-    if (bSet.has(item)) hits++;
-  }
 
-  return hits;
-}
 
-function matchIntent(text: string, keywords: readonly string[]) {
-  const input = normalizeText(text);
-  return keywords.some((keyword) => input.includes(normalizeText(keyword)));
-}
-
-function scoreKeywordAgainstInput(
-  input: string,
-  inputTokens: string[],
-  keyword: string
-) {
-  const normalizedKeyword = normalizeText(keyword);
-  const keywordTokens = tokenize(normalizedKeyword);
-
-  let score = 0;
-
-  if (!normalizedKeyword) return 0;
-
-  if (input === normalizedKeyword) {
-    score += 100;
-  }
-
-  if (input.includes(normalizedKeyword)) {
-    score += normalizedKeyword.length > 8 ? 35 : 25;
-  }
-
-  if (
-    keywordTokens.length > 1 &&
-    keywordTokens.every((token) => inputTokens.includes(token))
-  ) {
-    score += 28;
-  }
-
-  for (const kToken of keywordTokens) {
-    if (inputTokens.includes(kToken)) {
-      score += 12;
-      continue;
-    }
-
-    for (const iToken of inputTokens) {
-      if (iToken === kToken) {
-        score += 12;
-        continue;
-      }
-
-      if (
-        kToken.length >= 5 &&
-        iToken.length >= 5 &&
-        getPrefix(kToken, 3) === getPrefix(iToken, 3)
-      ) {
-        score += 3;
-      }
-
-      if (
-        kToken.length >= 6 &&
-        iToken.length >= 6 &&
-        kToken[0] === iToken[0] &&
-        kToken.slice(1, 3) === iToken.slice(1, 3)
-      ) {
-        score += 1;
-      }
-
-      const bi = overlapScore(getBigrams(kToken), getBigrams(iToken));
-      const tri = overlapScore(getTrigrams(kToken), getTrigrams(iToken));
-
-      if (tri >= 2) score += 2;
-      else if (bi >= 2) score += 1;
-    }
-  }
-
-  return score;
-}
-
-function detectServiceFromKnowledge(inputText: string) {
-  const input = normalizeText(inputText);
-  const inputTokens = tokenize(input);
-
-  const results = (
-    Object.entries(CHAT_KNOWLEDGE.services) as [
-      ServiceName,
-      (typeof CHAT_KNOWLEDGE.services)[ServiceName]
-    ][]
-  ).map(([service, config]) => {
-    let score = 0;
-    const matchedKeywords: string[] = [];
-
-    for (const keyword of config.keywords) {
-      const keywordScore = scoreKeywordAgainstInput(input, inputTokens, keyword);
-
-      if (keywordScore > 0) {
-        score += keywordScore;
-        matchedKeywords.push(keyword);
-      }
-    }
-
-    score += scoreKeywordAgainstInput(input, inputTokens, service);
-
-    return {
-      service,
-      score,
-      matchedKeywords,
-    };
-  });
-
-  results.sort((a, b) => b.score - a.score);
-
-  const best = results[0];
-  const second = results[1];
-
-  if (!best || best.score < 12) {
-    return {
-      service: null as ServiceName | null,
-      confidence: "low" as const,
-      scores: results,
-    };
-  }
-
-  if (second && best.score - second.score <= 6) {
-    return {
-      service: best.service,
-      confidence: "medium" as const,
-      scores: results,
-    };
-  }
-
-  return {
-    service: best.service,
-    confidence: "high" as const,
-    scores: results,
-  };
-}
 
 function getServiceQuickReplies() {
   return [
@@ -397,10 +244,6 @@ function getServiceQuickReplies() {
   ];
 }
 
-function getServiceConfig(service?: string | null) {
-  if (!service) return null;
-  return CHAT_KNOWLEDGE.services[service as ServiceName] || null;
-}
 
 function isSuggestionIntent(text: string) {
   const input = normalizeText(text);
@@ -645,14 +488,172 @@ function getQuestionForField(field: string, lead: LeadData) {
   }
 }
 
+/**
+ * Is this message the answer to the question the assistant just asked, rather
+ * than something new?
+ *
+ * It decides who gets to reply. A tap on a quick reply has to reach the staged
+ * flow: several chips double as topic names — "Lead management" is both a CRM
+ * use-case option and an alias of the CRM Core page — so otherwise the visitor
+ * picks their use case and gets an encyclopedia entry, or the hosted bot's
+ * essay on lead management, instead of the next step. The same holds for the
+ * name and email replies, which are detail, not a question.
+ */
+function isReplyToStagedQuestion(
+  lastUserMessage: string,
+  lowerAssistantMessage: string,
+  lead: LeadData
+) {
+  const normalized = normalizeText(lastUserMessage);
+  if (!normalized) return false;
+
+  const stagedConfig = getServiceConfig(lead.projectType);
+  const stagedOptions = [
+    ...(stagedConfig
+      ? [...stagedConfig.useCaseOptions, ...stagedConfig.pricingQuickReplies]
+      : []),
+    ...GLOBAL_BUDGET_OPTIONS,
+  ];
+
+  if (stagedOptions.some((option) => normalizeText(option) === normalized)) {
+    return true;
+  }
+
+  const awaitingContactDetail =
+    lowerAssistantMessage.includes("your name") ||
+    lowerAssistantMessage.includes("email address") ||
+    lowerAssistantMessage.includes("phone number");
+
+  return Boolean(awaitingContactDetail && (isEmail(lastUserMessage) || looksLikePersonName(lastUserMessage)));
+}
+
+/**
+ * The answers the site itself is the authority on, given before the hosted bot
+ * is asked. Each one is either something the bot has repeatedly got wrong
+ * (prices from its pre-rupee crawl, "I don't have verified information on how
+ * to talk to the team") or something no crawl could hold — small talk, and the
+ * pains visitors describe in their own words.
+ *
+ * Everything here reads only the visitor's last message, so it does not need
+ * the staged lead state the rest of the handler builds up.
+ */
+function answerFromSiteKnowledge(
+  lastUserMessage: string,
+  lowerAssistantMessage: string,
+  lead: LeadData
+) {
+  if (!lastUserMessage.trim()) return null;
+
+  if (matchIntent(lastUserMessage, CHAT_KNOWLEDGE.abuse.keywords)) {
+    return NextResponse.json({
+      mode: "text",
+      message: CHAT_KNOWLEDGE.abuse.response,
+      quickReplies: CHAT_KNOWLEDGE.abuse.quickReplies,
+    });
+  }
+
+  if (isReplyToStagedQuestion(lastUserMessage, lowerAssistantMessage, lead)) {
+    return null;
+  }
+
+  // Skipped while a contact detail is expected, so a reply like "Nice" stays
+  // the name the visitor just gave rather than being read as small talk.
+  const awaitingContactDetail =
+    lowerAssistantMessage.includes("share your name") ||
+    lowerAssistantMessage.includes("your name") ||
+    lowerAssistantMessage.includes("email address") ||
+    lowerAssistantMessage.includes("phone number");
+
+  if (!awaitingContactDetail) {
+    const smallTalk = matchSmallTalk(lastUserMessage);
+
+    if (smallTalk) {
+      return NextResponse.json({
+        mode: "text",
+        message: smallTalk.response,
+        quickReplies: [...smallTalk.quickReplies],
+        collected: lead,
+      });
+    }
+  }
+
+  // Someone asking for a phone number is the furthest along, not the least.
+  if (matchIntent(lastUserMessage, CHAT_KNOWLEDGE.contact.keywords)) {
+    return NextResponse.json({
+      mode: "text",
+      message: CHAT_KNOWLEDGE.contact.response,
+      quickReplies: CHAT_KNOWLEDGE.contact.quickReplies,
+      collected: lead,
+    });
+  }
+
+  const detectedService = detectServiceFromKnowledge(lastUserMessage).service;
+
+  // "How much for a website" names a service and asks a price in one breath.
+  // Service detection used to win, so the reply was the use-case question.
+  if (isPricingIntent(lastUserMessage) && detectedService) {
+    const pricedConfig = getServiceConfig(detectedService);
+
+    if (pricedConfig) {
+      return NextResponse.json({
+        mode: "text",
+        message: pricedConfig.pricingMessage,
+        quickReplies: [...pricedConfig.pricingQuickReplies],
+        collected: { ...lead, projectType: detectedService },
+        nextField: "budget",
+      });
+    }
+  }
+
+  if (isListingIntent(lastUserMessage)) {
+    return NextResponse.json({
+      mode: "text",
+      message: buildListingAnswer(),
+      quickReplies: getServiceQuickReplies(),
+      collected: lead,
+    });
+  }
+
+  // "What is a client portal" — an explainer, not a brief. The site has a page
+  // for every one of these and its own words are the best answer, so the reply
+  // is built from that page rather than a second copy kept here. A bare topic
+  // name ("Business OS") counts too: that needs an exact label or alias match,
+  // which is what the high score means.
+  const topicMatch = findSiteTopic(lastUserMessage);
+
+  if (topicMatch && (isExplainerIntent(lastUserMessage) || topicMatch.score >= 100)) {
+    return NextResponse.json({
+      mode: "text",
+      message: buildTopicAnswer(topicMatch.topic),
+      quickReplies:
+        topicMatch.topic.kind === "service"
+          ? ["How much does this cost?", "Start this project", "Talk to the team"]
+          : ["How much does this cost?", "Talk to the team", "What do you offer?"],
+      collected: lead,
+    });
+  }
+
+  // The visitor describes a pain rather than naming a service — "leads keep
+  // slipping", "sab excel me hai". They would never type "CRM Core".
+  if (!awaitingContactDetail) {
+    const businessProblem = findBusinessProblem(lastUserMessage);
+
+    if (businessProblem) {
+      return NextResponse.json({
+        mode: "text",
+        message: buildProblemAnswer(businessProblem),
+        quickReplies: ["Tell me more", "How much does this cost?", "Talk to the team"],
+        collected: lead,
+      });
+    }
+  }
+
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const azureResponse = await proxyChatToAzure(body);
-
-    if (azureResponse) {
-      return azureResponse;
-    }
 
     // The widget posts a single turn ({ question, message }); other callers
     // post a transcript. Normalise, so the local bot below always has
@@ -676,6 +677,33 @@ export async function POST(req: NextRequest) {
 
     let lead = extractLeadDataFromMessages(messages);
     lead = enrichLeadFromMessages(lead, messages);
+
+    // The site's own data answers before the hosted bot gets a turn. The bot
+    // is a crawl of this site, so on anything the site states outright — what
+    // a service is, what a page costs, how to reach the team — it can only be
+    // as fresh as its last index, and it currently quotes prices from before
+    // the rupee switch. Where we hold the answer, we give that one; the bot
+    // still handles everything else.
+    const siteAnswer = answerFromSiteKnowledge(
+      lastUserMessage,
+      lowerAssistantMessage,
+      lead
+    );
+
+    if (siteAnswer) {
+      return siteAnswer;
+    }
+
+    // The hosted bot is skipped for a staged reply for the same reason the
+    // knowledge layer is: it would answer "Lead management" with an essay on
+    // lead management, and the lead would never reach the next question.
+    if (!isReplyToStagedQuestion(lastUserMessage, lowerAssistantMessage, lead)) {
+      const azureResponse = await proxyChatToAzure(body);
+
+      if (azureResponse) {
+        return azureResponse;
+      }
+    }
 
     const currentService = lead.projectType || null;
     const currentConfig = getServiceConfig(currentService);
@@ -721,18 +749,6 @@ export async function POST(req: NextRequest) {
         mode: "text",
         message: CHAT_KNOWLEDGE.abuse.response,
         quickReplies: CHAT_KNOWLEDGE.abuse.quickReplies,
-      });
-    }
-
-    // 1b. Contact details. Checked before the staged lead questions so that
-    // "talk to team" is answered rather than treated as a project detail —
-    // someone asking for a phone number is the furthest along, not the least.
-    if (matchIntent(lastUserMessage, CHAT_KNOWLEDGE.contact.keywords)) {
-      return NextResponse.json({
-        mode: "text",
-        message: CHAT_KNOWLEDGE.contact.response,
-        quickReplies: CHAT_KNOWLEDGE.contact.quickReplies,
-        collected: lead,
       });
     }
 
@@ -931,29 +947,6 @@ export async function POST(req: NextRequest) {
     // 11. Service detection / switching only after suggestion/use-case handling
     const serviceDetection = detectServiceFromKnowledge(lastUserMessage);
     const detectedService = serviceDetection.service;
-
-    // 11a. "How much for a website" names a service and asks a price in one
-    // breath, and so does "website kitne me ban jayegi". Step 9 could not
-    // answer either — no service was on the lead yet — and the branches below
-    // would reply with the use-case question, which reads as dodging the
-    // question that was actually asked. Quote the service instead and let the
-    // use case come out of the budget reply.
-    if (isPricingIntent(lastUserMessage) && detectedService && !isContactDetailStage) {
-      const pricedConfig = getServiceConfig(detectedService);
-
-      if (pricedConfig) {
-        return NextResponse.json({
-          mode: "text",
-          message: pricedConfig.pricingMessage,
-          quickReplies: [...pricedConfig.pricingQuickReplies],
-          collected: {
-            ...lead,
-            projectType: detectedService,
-          },
-          nextField: "budget",
-        });
-      }
-    }
 
     const isExplicitSwitchPhrase =
       CHAT_KNOWLEDGE.serviceSwitchPhrases.some((phrase) =>

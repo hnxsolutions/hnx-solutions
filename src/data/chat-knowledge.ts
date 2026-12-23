@@ -37,6 +37,55 @@ export const CHAT_KNOWLEDGE = {
     ]
   },
 
+  /**
+   * Conversation, not business. These are matched before the service detector
+   * gets a look, because it has no idea what to do with them: "kaise ho" was
+   * being scored as AI & Automation and answered with "what would you like to
+   * automate", and "no no" simply repeated that same question, since nothing
+   * in the flow treated a refusal as an answer.
+   *
+   * `exact` is the whole message after normalising. `phrases` is a substring
+   * match, so only put something here that cannot sit inside a real question —
+   * "no" as a phrase would match "I know" and "not sure".
+   */
+  smallTalk: {
+    howAreYou: {
+      exact: ["kaise ho", "kaise hain", "kaise ho aap", "kaisi ho", "kya haal", "kya haal hai", "how are you", "how are you doing", "hows it going", "how's it going", "how r u", "sab theek", "sab badhiya", "kem cho"],
+      phrases: ["how are you doing", "hope you are well", "kaise ho aap", "aur sunao"],
+      response:
+        "All good, thanks for asking. I'm the HNX assistant — I can explain any of our services, walk you through a solution, or just talk through the problem you're trying to fix.\n\nWhat's on your mind?",
+      quickReplies: ["What do you offer?", "I have a business problem", "Pricing", "Talk to the team"],
+    },
+    identity: {
+      exact: ["who are you", "what are you", "tum kaun ho", "aap kaun ho", "are you a bot", "are you human", "are you real", "bot ho kya", "insan ho ya bot", "tum bot ho"],
+      phrases: ["who are you", "are you a bot", "are you a real person", "am i talking to a human", "tum kaun ho"],
+      response:
+        "I'm the HNX Solutions assistant — software, not a person. I know our services, solutions and pricing, and I can explain any of them.\n\nIf you'd rather speak to someone on the team, say the word and I'll give you their number.",
+      quickReplies: ["Talk to the team", "What do you offer?", "Pricing"],
+    },
+    decline: {
+      exact: ["no", "no no", "nope", "nah", "nahi", "nahi nahi", "no thanks", "not now", "nothing", "kuch nahi", "rehne do", "leave it", "never mind", "nevermind", "no i dont", "no i do not"],
+      phrases: ["not interested", "nothing for now", "just looking", "just browsing", "dekh raha hu", "dekh rahe hain", "abhi nahi"],
+      response:
+        "No problem — no pressure here.\n\nIf it helps, you can ask me anything about what we build, or just describe a problem you're dealing with and I'll tell you whether it's something we handle. Or I can leave you the team's number for later.",
+      quickReplies: ["What do you offer?", "I have a business problem", "Talk to the team"],
+    },
+    confused: {
+      exact: ["what", "huh", "kya", "samajh nahi aaya", "i dont understand", "i do not understand", "didnt get it", "didn't get it", "samjha nahi", "matlab", "come again"],
+      phrases: ["i dont understand", "not what i asked", "that's not what i", "thats not what i", "you misunderstood", "samajh nahi aaya", "galat jawab"],
+      response:
+        "Sorry — let me try again properly.\n\nTell me in your own words what you're after: the thing you want built, or the problem that's bothering you. You can write it in Hindi or English, whichever is easier.",
+      quickReplies: ["What do you offer?", "I have a business problem", "Talk to the team"],
+    },
+    praise: {
+      exact: ["nice", "good", "great", "awesome", "cool", "badhiya", "accha", "acha", "theek hai", "ok", "okay", "hmm", "haan", "yes", "sahi hai", "perfect"],
+      phrases: ["that is helpful", "thats helpful", "good to know", "makes sense"],
+      response:
+        "Glad that helped. Anything else you'd like to dig into — a service, a solution, pricing, or a problem you're trying to solve?",
+      quickReplies: ["What do you offer?", "Pricing", "I have a business problem", "Talk to the team"],
+    },
+  },
+
   closing: {
     keywords: [
       "bye","goodbye","see you","see ya","thanks","thank you","thankyou","thx",
