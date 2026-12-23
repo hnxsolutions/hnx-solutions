@@ -140,9 +140,48 @@ function scoreKeywordAgainstInput(
   return { score: strong + weak, strong };
 }
 
+/**
+ * Words as a reader would count them, for keyword matching.
+ *
+ * Punctuation at a word's edges is dropped so "thanks." still reads as
+ * "thanks", while anything inside a word stays put and "ui/ux" or "node.js"
+ * survive intact.
+ */
+function matchTokens(text: string): string[] {
+  return normalizeText(text)
+    .split(" ")
+    .map((token) => token.replace(/^[.+/-]+|[.+/-]+$/g, ""))
+    .filter(Boolean);
+}
+
+/**
+ * Does the text use any of these keywords?
+ *
+ * A keyword has to match whole words — one, or a run of them in order — never
+ * a fragment inside a longer word. It used to match on bare substrings, which
+ * quietly broke a large class of ordinary questions: "yo" is a greeting
+ * keyword, so every sentence containing "you" or "your" read as a greeting,
+ * and "do you sign an NDA" was answered with "Hi! I'm the HNX assistant".
+ * "sign" and "design" also matched the greeting "gn", "data" and "total"
+ * matched the farewell "ta", and "email" matched the contact keyword "mail",
+ * so an email-automation enquiry got a phone number instead of the service.
+ *
+ * The four lists this runs against — greetings, closing, abuse and contact —
+ * spell out their own variants ("thanks", "thank you", "thankyou", "thx";
+ * "finish", "finished"), so none of them needed the looser rule to begin with.
+ */
 export function matchIntent(text: string, keywords: readonly string[]) {
-  const input = normalizeText(text);
-  return keywords.some((keyword) => input.includes(normalizeText(keyword)));
+  const input = matchTokens(text);
+  if (input.length === 0) return false;
+
+  return keywords.some((keyword) => {
+    const phrase = matchTokens(keyword);
+    if (phrase.length === 0) return false;
+
+    return input.some((_, start) =>
+      phrase.every((word, offset) => input[start + offset] === word),
+    );
+  });
 }
 
 export function getServiceConfig(service?: string | null) {
