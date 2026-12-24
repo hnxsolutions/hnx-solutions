@@ -8,6 +8,7 @@ import {
 } from "@/lib/lead-parser";
 import { CHAT_KNOWLEDGE } from "@/data/chat-knowledge";
 import { saveLead } from "@/lib/leads/save";
+import { recordChatTurn, type TurnRecord } from "@/lib/chat/analytics";
 import {
   detectServiceFromKnowledge,
   getServiceConfig,
@@ -721,6 +722,7 @@ async function persistChatLead(
   lead: LeadData,
   messages: ChatMessage[],
   sessionId: string,
+  turn: TurnRecord,
 ) {
   const email = (lead.email || "").trim().toLowerCase();
   const name = (lead.name || "").trim();
@@ -761,6 +763,8 @@ async function persistChatLead(
     });
   }
 
+  turn.leadCaptured = true;
+
   const firstName = name.split(" ")[0] || "there";
 
   return NextResponse.json({
@@ -774,7 +778,15 @@ async function persistChatLead(
   });
 }
 
-export async function POST(req: NextRequest) {
+/**
+ * Answer one turn.
+ *
+ * Split out from POST so that every reply, down whichever of the three paths
+ * produced it, passes one place that can record what happened. Tagging each
+ * of the twenty-odd returns instead would have meant missing some, which is
+ * exactly how the earlier transcript bug survived.
+ */
+async function respond(req: NextRequest, turn: TurnRecord) {
   try {
     const body = await req.json();
 
@@ -798,6 +810,9 @@ export async function POST(req: NextRequest) {
         : [];
 
     const lastUserMessage = getLastUserMessage(messages);
+    turn.sessionId = sessionId;
+    turn.question = lastUserMessage;
+
     const lastAssistantMessage = getLastAssistantMessage(messages);
     const lowerAssistantMessage = normalizeText(lastAssistantMessage);
 
@@ -829,6 +844,8 @@ export async function POST(req: NextRequest) {
     // as fresh as its last index, and it currently quotes prices from before
     // the rupee switch. Where we hold the answer, we give that one; the bot
     // still handles everything else.
+    turn.topic = lead.projectType || undefined;
+
     const siteAnswer = answerFromSiteKnowledge(
       lastUserMessage,
       lowerAssistantMessage,
@@ -836,6 +853,9 @@ export async function POST(req: NextRequest) {
     );
 
     if (siteAnswer) {
+      turn.answeredBy = "site";
+      turn.topic =
+        findSiteTopic(lastUserMessage)?.topic.label || lead.projectType || undefined;
       return siteAnswer;
     }
 
@@ -851,8 +871,14 @@ export async function POST(req: NextRequest) {
       const azureResponse = await proxyChatToAzure(body);
 
       if (azureResponse) {
+        turn.answeredBy = "bot";
         return azureResponse;
       }
+
+      // Nobody had an answer: the site did not recognise it, the bot declined,
+      // and the visitor had not tapped a chip or replied to a question. This
+      // is the real gap worth reading in the numbers later.
+      turn.unresolved = true;
     }
 
     const currentService = lead.projectType || null;
@@ -892,6 +918,8 @@ export async function POST(req: NextRequest) {
       lowerAssistantMessage.includes("share your name") ||
       lowerAssistantMessage.includes("email address") ||
       lowerAssistantMessage.includes("phone number");
+
+    turn.isContactDetail = isContactDetailStage;
 
     // 1. Abuse
     if (matchIntent(lastUserMessage, CHAT_KNOWLEDGE.abuse.keywords)) {
@@ -1043,7 +1071,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return persistChatLead(req, updatedLead, liveMessages, sessionId);
+      return persistChatLead(req, updatedLead, liveMessages, sessionId, turn);
     }
 
     // 9. Pricing intent
@@ -1180,7 +1208,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return persistChatLead(req, refreshedLead, liveMessages, sessionId);
+      return persistChatLead(req, refreshedLead, liveMessages, sessionId, turn);
     }
 
     // 14. Default staged question
@@ -1207,6 +1235,9 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("Chat route error:", error);
 
+    turn.answeredBy = "error";
+    turn.unresolved = true;
+
     return NextResponse.json(
       {
         mode: "text",
@@ -1216,4 +1247,27 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
+
+  // respond() fills this in as it goes; the defaults describe a turn that
+  // reached the guided flow and was answered there.
+  const turn: TurnRecord = {
+    sessionId: "",
+    question: "",
+    answeredBy: "flow",
+    unresolved: false,
+    leadCaptured: false,
+    isContactDetail: false,
+  };
+
+  const response = await respond(req, turn);
+
+  // Deliberately not awaited: the answer is already decided, and a slow write
+  // must not hold up the visitor's reply or turn it into an error.
+  void recordChatTurn({ ...turn, durationMs: Date.now() - startedAt });
+
+  return response;
 }
