@@ -22,6 +22,7 @@ import {
   buildTopicAnswer,
   findBusinessProblem,
   findSiteTopic,
+  findSiteTopics,
   isExplainerIntent,
   isListingIntent,
 } from "@/lib/site-topics";
@@ -41,6 +42,53 @@ const AZURE_TIMEOUT_MS = 55_000;
  * base perfectly capable of answering them. Falling through costs nothing and
  * keeps the chat alive.
  */
+/**
+ * The site pages the hosted bot drew an answer from, as paths.
+ *
+ * The bot has always sent these back and the widget has always thrown them
+ * away. They are worth showing: a visitor who can see where an answer came
+ * from trusts it more, and the link takes them to the page that sells the
+ * thing they just asked about.
+ *
+ * Only this site's own pages, and only as paths, because the chat bubble
+ * turns a bare path into a real link; a full URL would render as half link
+ * and half text. Two at most -- a wall of citations under every answer reads
+ * like a search result, not a conversation.
+ *
+ * And only where this site's own index agrees the page is the subject. The
+ * bot's retrieval is not always sensible: asked whether its past work can be
+ * seen, it answered well and cited UI/UX Design and API Development. Sending
+ * a visitor there is worse than offering nothing, and judging the citation by
+ * whether its title happens to appear in the answer just swaps one guess for
+ * another -- "design" shows up in plenty of answers that are not about
+ * design. Requiring the local matcher to have reached the same page from the
+ * question is a second opinion formed independently, which is the only kind
+ * worth having.
+ */
+function sourcePaths(sources: unknown, question: string): string[] {
+  if (!Array.isArray(sources)) return [];
+
+  const agreed = new Set(findSiteTopics(question, 4).map((match) => match.topic.href));
+  if (agreed.size === 0) return [];
+
+  const paths = sources
+    .map((source) => {
+      const url = (source as { url?: unknown })?.url;
+      if (typeof url !== "string") return "";
+
+      try {
+        const parsed = new URL(url);
+        if (!parsed.hostname.endsWith("hnxsolutions.com")) return "";
+        return parsed.pathname.replace(/\/+$/, "");
+      } catch {
+        return "";
+      }
+    })
+    .filter((path) => path.length > 1 && agreed.has(path));
+
+  return [...new Set(paths)].slice(0, 2);
+}
+
 async function proxyChatToAzure(body: Record<string, unknown>) {
   const azureUrl = process.env.AZURE_CHATBOT_API_URL;
 
@@ -88,6 +136,7 @@ async function proxyChatToAzure(body: Record<string, unknown>) {
         confidence?: string;
         answer?: string;
         needsHumanSupport?: boolean;
+        sources?: unknown;
       };
     })?.data;
     const answer = payload?.answer?.trim() ?? "";
@@ -116,7 +165,20 @@ async function proxyChatToAzure(body: Record<string, unknown>) {
       return null;
     }
 
-    return NextResponse.json(data, { status: azureResponse.status });
+    // Answer in the same shape as every other path here, rather than passing
+    // the bot's own envelope through. That is what lets the citations and the
+    // follow-up options below exist at all: the widget reads one shape, and
+    // until now a bot answer arrived with neither.
+    const paths = sourcePaths(payload?.sources, question);
+
+    return NextResponse.json({
+      mode: "text",
+      message: paths.length ? `${answer}\n\nRead more: ${paths.join("  ·  ")}` : answer,
+      // The bot sends no options, so its answers used to end the conversation:
+      // a wall of text and nothing to tap. These are the same three the site's
+      // own answers offer.
+      quickReplies: ["How much does this cost?", "Talk to the team", "What do you offer?"],
+    });
   } catch (error) {
     console.error("Azure chatbot proxy error — answering from local knowledge:", error);
     return null;
